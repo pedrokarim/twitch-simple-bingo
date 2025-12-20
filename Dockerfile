@@ -17,8 +17,8 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# Installer les dépendances runtime pour better-sqlite3
-RUN apk add --no-cache python3 make g++
+# Installer les dépendances runtime pour better-sqlite3 et su-exec
+RUN apk add --no-cache python3 make g++ su-exec
 
 # Copier les node_modules depuis le builder
 COPY --from=builder /app/node_modules ./node_modules
@@ -32,7 +32,9 @@ RUN addgroup -g 1001 -S nodejs && \
     mkdir -p /app/data && \
     chown -R nodejs:nodejs /app
 
-USER nodejs
+# Copier et configurer le script d'entrée
+COPY docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Exposer le port
 EXPOSE 3000
@@ -40,6 +42,9 @@ EXPOSE 3000
 # Variables d'environnement par défaut
 ENV NODE_ENV=production
 ENV PORT=3000
+
+# Utiliser le script d'entrée (s'exécute en root pour fixer les permissions)
+ENTRYPOINT ["docker-entrypoint.sh"]
 
 # Commande de démarrage
 CMD ["node", "src/server.js"]

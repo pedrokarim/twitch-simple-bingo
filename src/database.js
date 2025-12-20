@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { mkdirSync } from 'fs';
+import { mkdirSync, accessSync, constants } from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Utiliser un chemin configurable via DB_PATH ou par défaut à la racine
@@ -10,10 +10,23 @@ const dbPath = path.join(dbDir, 'bingo.db');
 
 // Créer le répertoire s'il n'existe pas
 try {
-  mkdirSync(dbDir, { recursive: true });
+  mkdirSync(dbDir, { recursive: true, mode: 0o755 });
+  console.log(`✓ Répertoire de base de données créé/vérifié: ${dbDir}`);
 } catch (e) {
-  // Le répertoire existe déjà ou erreur de permissions
+  console.error(`✗ Erreur lors de la création du répertoire ${dbDir}:`, e.message);
+  throw new Error(`Impossible de créer le répertoire de base de données: ${e.message}`);
 }
+
+// Vérifier les permissions d'écriture
+try {
+  accessSync(dbDir, constants.W_OK);
+  console.log(`✓ Permissions d'écriture OK pour: ${dbDir}`);
+} catch (e) {
+  console.error(`✗ Pas de permissions d'écriture sur ${dbDir}`);
+  throw new Error(`Pas de permissions d'écriture sur le répertoire de base de données: ${dbDir}`);
+}
+
+console.log(`✓ Chemin de la base de données: ${dbPath}`);
 
 export const db = new Database(dbPath);
 
