@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Grille Bingo</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <style>
+    body { background: var(--bg-primary); }
+    .grid-page { min-height: 100vh; padding: 24px; }
+    .grid-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    
+    .bingo-grid-auto {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+      gap: 10px;
+    }
+    .bingo-grid-auto .bingo-cell { aspect-ratio: 1; min-width: 75px; transition: all 0.3s; }
+    
+    /* Case révélée gagnante */
+    .bingo-cell.revealed-winner {
+      background: linear-gradient(135deg, rgba(0,245,147,0.4), rgba(0,200,120,0.2)) !important;
+      border-color: var(--success) !important;
+      animation: winner-glow 2s infinite;
+    }
+    
+    /* Case révélée perdante */
+    .bingo-cell.revealed-loser {
+      opacity: 0.4;
+      background: var(--bg-tertiary) !important;
+      border-color: var(--border-color) !important;
+      position: relative;
+    }
+    .bingo-cell.revealed-loser::after {
+      content: '✗';
+      position: absolute;
+      top: 4px;
+      right: 6px;
+      font-size: 0.8rem;
+      color: var(--danger);
+      opacity: 0.8;
+    }
+    
+    @keyframes winner-glow {
+      0%, 100% { box-shadow: 0 0 20px var(--success-glow); }
+      50% { box-shadow: 0 0 40px var(--success-glow); }
+    }
+    
+    .winners-banner {
+      padding: 24px;
+      background: linear-gradient(135deg, rgba(0,245,147,0.2), rgba(0,200,120,0.1));
+      border: 2px solid var(--success);
+      border-radius: var(--radius-lg);
+      margin-bottom: 24px;
+      text-align: center;
+    }
+    .winners-banner h2 { color: var(--success); margin-bottom: 16px; }
+    .winners-list { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .winner-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      background: linear-gradient(135deg, var(--success), #00c77a);
+      color: var(--bg-primary);
+      border-radius: var(--radius-lg);
+      font-weight: 600;
+      font-size: 1.1rem;
+    }
+    
+    .status-banner {
+      padding: 16px 24px;
+      border-radius: var(--radius-lg);
+      margin-bottom: 24px;
+      text-align: center;
+    }
+    .status-banner.open {
+      background: linear-gradient(135deg, rgba(0,245,147,0.15), rgba(0,200,120,0.05));
+      border: 2px solid var(--success);
+      color: var(--success);
+    }
+    .status-banner.drawing {
+      background: linear-gradient(135deg, rgba(145,71,255,0.2), rgba(120,50,200,0.1));
+      border: 2px solid var(--accent-primary);
+      color: var(--accent-primary);
+    }
+    .status-banner.completed {
+      background: linear-gradient(135deg, rgba(145,71,255,0.1), rgba(100,50,150,0.05));
+      border: 2px solid var(--accent-primary);
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-page">
+    <div class="grid-header">
+      <a href="/" class="logo">
+        <div class="logo-icon">🎲</div>
+        <div class="logo-text">Simple<span>Bingo</span></div>
+      </a>
+      <div id="event-name" style="font-size: 1.25rem; font-weight: 600;"></div>
+    </div>
+
+    <!-- Bannière statut -->
+    <div id="status-banner" class="status-banner hidden"></div>
+
+    <!-- Bannière gagnants -->
+    <div id="winners-banner" class="winners-banner hidden">
+      <h2>🎉 Gagnants</h2>
+      <div id="winners-list" class="winners-list"></div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-bar" style="margin-bottom: 24px;">
+      <div class="stat-item">
+        <span class="stat-label">Participants</span>
+        <span class="stat-value success" id="stat-claimed">0</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">En attente</span>
+        <span class="stat-value warning" id="stat-pending">0</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Disponibles</span>
+        <span class="stat-value" id="stat-available">0</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Gagnants révélés</span>
+        <span class="stat-value accent" id="stat-winners">0</span>
+      </div>
+    </div>
+
+    <div id="grid-container">
+      <div style="padding: 48px; text-align: center;"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <script>
+    const eventId = window.location.pathname.split('/').pop();
+    let ws = null;
+    let gridData = null;
+
+    async function init() {
+      await loadGrid();
+      connectWebSocket();
+      setInterval(updateTimers, 1000);
+    }
+
+    async function loadGrid() {
+      try {
+        const response = await fetch(`/api/events/${eventId}/grid`);
+        if (!response.ok) throw new Error('Événement introuvable');
+        
+        gridData = await response.json();
+        renderGrid();
+        updateStats();
+        renderWinners();
+        updateStatusBanner();
+        
+        document.getElementById('event-name').textContent = gridData.event.name;
+      } catch (err) {
+        document.getElementById('grid-container').innerHTML = `
+          <div style="text-align: center; padding: 48px; color: var(--text-muted);">
+            <p style="font-size: 1.5rem;">😕</p>
+            <p>Événement introuvable</p>
+          </div>
+        `;
+      }
+    }
+
+    function updateStatusBanner() {
+      const banner = document.getElementById('status-banner');
+      banner.classList.remove('hidden', 'open', 'drawing', 'completed');
+      
+      if (gridData.event.status === 'open') {
+        banner.classList.add('open');
+        banner.innerHTML = '🟢 Événement en cours — Les participations sont ouvertes !';
+      } else if (gridData.event.status === 'drawing') {
+        banner.classList.add('drawing');
+        const progress = gridData.revealProgress || { revealed: 0, total: 0 };
+        banner.innerHTML = `🎰 Révélation en cours... <strong>${progress.revealed}/${progress.total}</strong> gagnants découverts`;
+      } else if (gridData.event.status === 'completed') {
+        banner.classList.add('completed');
+        banner.innerHTML = '✓ Événement terminé';
+      }
+    }
+
+    function renderGrid() {
+      let html = '<div class="bingo-grid-auto">';
+      
+      for (const cell of gridData.grid) {
+        const classes = [
+          'bingo-cell',
+          cell.status,
+          cell.revealed && cell.isWinner ? 'revealed-winner' : '',
+          cell.revealed && !cell.isWinner ? 'revealed-loser' : ''
+        ].filter(Boolean).join(' ');
+        
+        html += `
+          <div class="${classes}">
+            ${cell.revealed && cell.isWinner ? `<span style="position:absolute;top:2px;right:4px;font-size:0.7rem;">🏆</span>` : ''}
+            <span class="bingo-cell-number">${cell.number}</span>
+            ${cell.twitchName ? `<span class="bingo-cell-user">${cell.twitchName}</span>` : ''}
+            ${cell.status === 'pending' ? `<span class="bingo-cell-timer" data-expires="${cell.expiresAt}"></span>` : ''}
+          </div>
+        `;
+      }
+      
+      html += '</div>';
+      document.getElementById('grid-container').innerHTML = html;
+    }
+
+    function renderWinners() {
+      const winners = gridData.winners || [];
+      const banner = document.getElementById('winners-banner');
+      const list = document.getElementById('winners-list');
+      
+      if (winners.length === 0) { banner.classList.add('hidden'); return; }
+      
+      banner.classList.remove('hidden');
+      list.innerHTML = winners.map(w => `
+        <div class="winner-badge">
+          #${w.number} ${w.twitch_name ? `— ${w.twitch_name}` : ''}
+        </div>
+      `).join('');
+    }
+
+    function updateStats() {
+      const claimed = gridData.grid.filter(c => c.status === 'claimed').length;
+      const pending = gridData.grid.filter(c => c.status === 'pending').length;
+      const available = gridData.grid.filter(c => c.status === 'available').length;
+      const winners = (gridData.winners || []).length;
+      
+      document.getElementById('stat-claimed').textContent = claimed;
+      document.getElementById('stat-pending').textContent = pending;
+      document.getElementById('stat-available').textContent = available;
+      document.getElementById('stat-winners').textContent = winners;
+    }
+
+    function updateTimers() {
+      const now = Math.floor(Date.now() / 1000);
+      document.querySelectorAll('.bingo-cell-timer').forEach(el => {
+        const remaining = Math.max(0, parseInt(el.dataset.expires) - now);
+        if (remaining > 0) {
+          el.textContent = `${Math.floor(remaining / 60)}:${(remaining % 60).toString().padStart(2, '0')}`;
+        } else {
+          loadGrid();
+        }
+      });
+    }
+
+    function connectWebSocket() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws?eventId=${eventId}`);
+      ws.onmessage = () => loadGrid();
+      ws.onclose = () => setTimeout(connectWebSocket, 3000);
+    }
+
+    init();
+  </script>
+</body>
+</html>

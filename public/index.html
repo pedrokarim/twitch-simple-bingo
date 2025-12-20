@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Twitch Simple Bingo</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="container header-content">
+        <a href="/" class="logo">
+          <div class="logo-icon">🎲</div>
+          <div class="logo-text">Simple<span>Bingo</span></div>
+        </a>
+        <nav class="nav" id="nav">
+          <!-- Rempli dynamiquement -->
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <h1 class="hero-title">
+          Le <span>Bingo</span> pour<br>ta communauté Twitch
+        </h1>
+        <p class="hero-subtitle">
+          Utilise les points de chaîne pour distribuer des numéros, 
+          et tire au sort un gagnant en direct. Simple, fun, et en temps réel.
+        </p>
+        <div class="hero-actions" id="hero-actions">
+          <a href="/auth/login" class="btn btn-primary btn-lg">
+            Commencer maintenant
+          </a>
+          <a href="#how-it-works" class="btn btn-secondary btn-lg">
+            Comment ça marche ?
+          </a>
+        </div>
+      </section>
+
+      <section id="how-it-works" style="padding: 60px 0;">
+        <div class="card" style="max-width: 800px; margin: 0 auto;">
+          <h2 class="card-title mb-6">Comment ça marche ?</h2>
+          
+          <div style="display: grid; gap: 24px;">
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">1</div>
+              <div>
+                <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Crée un événement</h3>
+                <p class="text-muted">Configure ta grille (1-25, 1-50...), la durée pour confirmer, et lance l'événement.</p>
+              </div>
+            </div>
+            
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">2</div>
+              <div>
+                <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Les viewers utilisent leurs points</h3>
+                <p class="text-muted">Via une récompense de points de chaîne, ils reçoivent un numéro aléatoire et un lien pour confirmer.</p>
+              </div>
+            </div>
+            
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">3</div>
+              <div>
+                <h3 style="font-size: 1.1rem; margin-bottom: 4px;">La grille se remplit en direct</h3>
+                <p class="text-muted">Affiche la grille en overlay ou browser source : tout le monde voit les numéros pris en temps réel.</p>
+              </div>
+            </div>
+            
+            <div style="display: flex; gap: 16px; align-items: flex-start;">
+              <div style="width: 48px; height: 48px; background: var(--success); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--bg-primary); flex-shrink: 0;">4</div>
+              <div>
+                <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Tire le gagnant !</h3>
+                <p class="text-muted">Ferme l'événement et lance le tirage. Le numéro gagnant s'affiche avec effet de reveal.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer style="padding: 40px 0; text-align: center; color: var(--text-muted); border-top: 1px solid var(--border); margin-top: auto;">
+      <div class="container">
+        <p>Twitch Simple Bingo — Fait avec 💜 pour les streamers</p>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    async function checkAuth() {
+      try {
+        const response = await fetch('/auth/me');
+        const nav = document.getElementById('nav');
+        const heroActions = document.getElementById('hero-actions');
+        
+        if (response.ok) {
+          const user = await response.json();
+          
+          // Mettre à jour la nav
+          const avatarHtml = user.profileImageUrl 
+            ? `<img src="${user.profileImageUrl}" alt="${user.displayName}" class="user-avatar-img">`
+            : `<div class="user-avatar-fallback">${user.displayName.charAt(0).toUpperCase()}</div>`;
+          nav.innerHTML = `
+            <a href="/dashboard" class="btn btn-secondary">Dashboard</a>
+            <div class="user-info">
+              <div class="user-avatar">${avatarHtml}</div>
+              <span class="user-name">${user.displayName}</span>
+            </div>
+            <a href="/auth/logout" class="btn btn-secondary btn-sm">Déconnexion</a>
+          `;
+          
+          // Mettre à jour le hero
+          heroActions.innerHTML = `
+            <a href="/dashboard" class="btn btn-primary btn-lg">
+              Accéder au Dashboard
+            </a>
+            <a href="#how-it-works" class="btn btn-secondary btn-lg">
+              Comment ça marche ?
+            </a>
+          `;
+        } else {
+          // Non connecté
+          nav.innerHTML = `
+            <a href="/auth/login" class="btn btn-primary">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/>
+              </svg>
+              Connexion Twitch
+            </a>
+          `;
+        }
+      } catch (err) {
+        console.error('Erreur vérification auth:', err);
+      }
+    }
+    
+    checkAuth();
+  </script>
+</body>
+</html>

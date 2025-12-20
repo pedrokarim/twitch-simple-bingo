@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — Twitch Simple Bingo</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <style>
+    .dashboard-layout {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 24px;
+      padding: 24px;
+      min-height: calc(100vh - 80px);
+    }
+    @media (max-width: 1000px) { .dashboard-layout { grid-template-columns: 1fr; } }
+    
+    .bingo-grid-auto {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
+      gap: 8px;
+      padding: 16px;
+    }
+    .bingo-grid-auto .bingo-cell {
+      aspect-ratio: 1;
+      min-width: 65px;
+      font-size: 1rem;
+      position: relative;
+      transition: all 0.3s ease;
+    }
+    .bingo-grid-auto .bingo-cell-number { font-size: 1.3rem; }
+    .bingo-grid-auto .bingo-cell-user { font-size: 0.6rem; }
+    
+    .bingo-cell.clickable { cursor: pointer; }
+    .bingo-cell.clickable:hover { 
+      transform: scale(1.08); 
+      box-shadow: 0 0 25px var(--accent-glow);
+      z-index: 10;
+    }
+    
+    /* Case révélée gagnante */
+    .bingo-cell.revealed-winner {
+      background: linear-gradient(135deg, rgba(0,245,147,0.4), rgba(0,200,120,0.2)) !important;
+      border-color: var(--success) !important;
+      animation: winner-reveal 0.6s ease-out;
+      cursor: default !important;
+    }
+    .bingo-cell.revealed-winner:hover {
+      transform: none !important;
+    }
+    
+    /* Case révélée perdante */
+    .bingo-cell.revealed-loser {
+      opacity: 0.4;
+      background: var(--bg-tertiary) !important;
+      border-color: var(--border-color) !important;
+      cursor: default !important;
+      position: relative;
+    }
+    .bingo-cell.revealed-loser::after {
+      content: '✗';
+      position: absolute;
+      top: 4px;
+      right: 6px;
+      font-size: 0.8rem;
+      color: var(--danger);
+      opacity: 0.8;
+    }
+    .bingo-cell.revealed-loser:hover {
+      transform: none !important;
+      box-shadow: none !important;
+    }
+    
+    /* Indicateur secret pour admin (numéro gagnant non révélé) - caché par défaut */
+    .bingo-cell.secret-winner::before {
+      content: '🎯';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      font-size: 0.6rem;
+      opacity: 0.7;
+      display: none; /* Caché par défaut */
+    }
+    
+    /* Afficher les indicateurs secrets quand le mode est activé */
+    .show-secrets .bingo-cell.secret-winner::before {
+      display: block !important;
+    }
+    
+    @keyframes winner-reveal {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.2); box-shadow: 0 0 40px var(--success-glow); }
+      100% { transform: scale(1); }
+    }
+    
+    .winners-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .winner-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: linear-gradient(135deg, var(--success), #00c77a);
+      color: var(--bg-primary);
+      border-radius: var(--radius-lg);
+      font-weight: 600;
+    }
+    
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px;
+      background: var(--bg-tertiary);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .history-item:hover { border-color: var(--border-accent); }
+    .history-status { padding: 4px 12px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 500; }
+    .history-status.open { background: rgba(0,245,147,0.2); color: var(--success); }
+    .history-status.drawing { background: rgba(255,184,0,0.2); color: var(--warning); }
+    .history-status.completed { background: rgba(145,71,255,0.2); color: var(--accent-primary); }
+    
+    .tabs { display: flex; gap: 8px; padding: 0 24px; }
+    .tab-btn {
+      padding: 12px 24px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .tab-btn:hover { border-color: var(--border-accent); color: var(--text-primary); }
+    .tab-btn.active { background: var(--bg-secondary); color: var(--text-primary); }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    
+    .reveal-banner {
+      padding: 20px 24px;
+      background: linear-gradient(135deg, rgba(145,71,255,0.2), rgba(120,50,200,0.1));
+      border: 2px solid var(--accent-primary);
+      border-radius: var(--radius-md);
+      margin-bottom: 16px;
+      text-align: center;
+    }
+    
+    .sidebar-section {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .sidebar-title {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    
+    .reveal-result {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      padding: 40px 60px;
+      border-radius: var(--radius-xl);
+      z-index: 1000;
+      text-align: center;
+      animation: popup 0.5s ease-out forwards;
+    }
+    .reveal-result.winner {
+      background: linear-gradient(135deg, var(--success), #00c77a);
+      color: var(--bg-primary);
+      box-shadow: 0 0 80px var(--success-glow);
+    }
+    .reveal-result.loser {
+      background: var(--bg-tertiary);
+      border: 2px solid var(--border);
+      color: var(--text-muted);
+    }
+    @keyframes popup {
+      0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+      50% { transform: translate(-50%, -50%) scale(1.1); }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="container header-content" style="max-width: none;">
+        <a href="/" class="logo">
+          <div class="logo-icon">🎲</div>
+          <div class="logo-text">Simple<span>Bingo</span></div>
+        </a>
+        <div class="nav">
+          <div class="user-info">
+            <div class="user-avatar" id="user-avatar"></div>
+            <span class="user-name" id="user-name">...</span>
+          </div>
+          <a href="/auth/logout" class="btn btn-secondary btn-sm">Déconnexion</a>
+        </div>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('current')">Événement actuel</button>
+      <button class="tab-btn" onclick="switchTab('history')">Historique</button>
+    </div>
+
+    <!-- Tab: Événement actuel -->
+    <div id="tab-current" class="tab-content active">
+      <div id="no-event" class="hidden" style="padding: 80px 24px; text-align: center;">
+        <div style="font-size: 5rem; margin-bottom: 24px;">🎲</div>
+        <h2 style="margin-bottom: 8px;">Pas d'événement en cours</h2>
+        <p class="text-muted mb-6">Crée un nouvel événement bingo</p>
+        <button class="btn btn-primary btn-lg" onclick="showCreateModal()">Créer un événement</button>
+      </div>
+
+      <div id="active-event" class="hidden">
+        <div class="dashboard-layout">
+          <div>
+            <!-- Bannière mode révélation -->
+            <div id="reveal-banner" class="reveal-banner hidden">
+              🎰 <strong>Mode révélation</strong> — Clique sur les cases pour découvrir si elles sont gagnantes !
+              <div style="margin-top: 8px; font-size: 0.9rem; display: flex; gap: 24px; justify-content: center;">
+                <span>🏆 <span id="reveal-progress">0/0</span> gagnants trouvés</span>
+                <span>📦 <span id="cells-revealed-progress">0/0</span> cases ouvertes</span>
+              </div>
+            </div>
+            
+            <!-- Stats -->
+            <div class="stats-bar" style="margin-bottom: 16px;">
+              <div class="stat-item">
+                <span class="stat-label">Participants</span>
+                <span class="stat-value success" id="stat-claimed">0</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">En attente</span>
+                <span class="stat-value warning" id="stat-pending">0</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">Disponibles</span>
+                <span class="stat-value" id="stat-available">0</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">Gagnants</span>
+                <span class="stat-value accent" id="stat-winners">0</span>
+              </div>
+            </div>
+
+            <!-- Grille -->
+            <div class="card" style="padding: 0;">
+              <div class="card-header" style="padding: 16px 20px;">
+                <div>
+                  <h2 class="card-title" id="event-name"></h2>
+                  <p class="card-subtitle" id="event-status"></p>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                  <button class="btn btn-secondary btn-sm" onclick="copyGridUrl()">📋 URL</button>
+                  <a id="grid-link" href="#" target="_blank" class="btn btn-secondary btn-sm">↗ Grille</a>
+                </div>
+              </div>
+              <div id="grid"></div>
+            </div>
+            
+            <!-- Gagnants révélés -->
+            <div id="winners-section" class="card hidden" style="margin-top: 16px;">
+              <h3 class="card-title">🏆 Gagnants révélés</h3>
+              <div id="winners-list" class="winners-list"></div>
+            </div>
+          </div>
+
+          <!-- Sidebar -->
+          <div>
+            <div class="sidebar-section">
+              <div class="sidebar-title">Actions</div>
+              <div id="actions"></div>
+            </div>
+
+            <div class="sidebar-section">
+              <div class="sidebar-title">🎁 Récompense Twitch</div>
+              <div id="rewards-section">
+                <button class="btn btn-secondary" style="width: 100%; margin-bottom: 8px;" onclick="loadRewards()">
+                  🔄 Charger les récompenses
+                </button>
+                <div id="rewards-list" class="hidden">
+                  <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 8px;">Sélectionne la récompense Bingo :</p>
+                  <div id="rewards-container" style="max-height: 300px; overflow-y: auto;"></div>
+                </div>
+                <div id="rewards-status" class="mt-2" style="font-size: 0.85rem;"></div>
+              </div>
+            </div>
+
+            <div class="sidebar-section" id="simulation-section">
+              <div class="sidebar-title">🧪 Simulation</div>
+              <input type="text" id="sim-username" class="form-input mb-2" placeholder="Pseudo">
+              <button class="btn btn-secondary" style="width: 100%;" onclick="simulateReward()">Simuler</button>
+              <div id="sim-result" class="mt-4 hidden"></div>
+            </div>
+
+            <div class="sidebar-section">
+              <div class="sidebar-title">Derniers claims</div>
+              <div id="claims-list" style="max-height: 250px; overflow-y: auto;">
+                <p class="text-muted">Aucun</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Historique -->
+    <div id="tab-history" class="tab-content" style="padding: 24px;">
+      <div class="card" style="max-width: 900px; margin: 0 auto;">
+        <h2 class="card-title mb-6">Historique</h2>
+        <div id="history-list"><div class="loading"><div class="spinner"></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal création -->
+  <div class="modal-overlay" id="create-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title">Nouvel événement</h2>
+        <button class="modal-close" onclick="hideCreateModal()">×</button>
+      </div>
+      <form id="create-form" onsubmit="return handleCreateSubmit(event)">
+        <div class="form-group">
+          <label class="form-label">Nom</label>
+          <input type="text" name="name" class="form-input" placeholder="Bingo du jour" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Min</label>
+            <input type="number" name="minNumber" class="form-input" value="1" min="1" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Max</label>
+            <input type="number" name="maxNumber" class="form-input" value="25" min="1" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Gagnants</label>
+            <input type="number" name="winnersCount" class="form-input" value="1" min="1" max="50" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Durée claim (sec)</label>
+          <input type="number" name="claimDurationSeconds" class="form-input" value="120" min="30" required>
+        </div>
+        <div class="form-group">
+          <label class="form-checkbox"><input type="checkbox" name="onePerUser" checked><span>Un numéro par personne</span></label>
+        </div>
+        <div class="form-group">
+          <label class="form-checkbox"><input type="checkbox" name="showUsernames" checked><span>Afficher les pseudos</span></label>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Créer</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal historique -->
+  <div class="modal-overlay" id="history-modal">
+    <div class="modal" style="max-width: 700px;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="history-modal-title">Détails</h2>
+        <button class="modal-close" onclick="hideHistoryModal()">×</button>
+      </div>
+      <div id="history-modal-content"></div>
+    </div>
+  </div>
+
+  <!-- Popup révélation -->
+  <div id="reveal-popup" class="reveal-result hidden"></div>
+
+  <script>
+    let currentUser = null;
+    let activeEvent = null;
+    let gridData = null;
+    let ws = null;
+
+    async function init() {
+      await loadUser();
+      await loadActiveEvent();
+      setInterval(refreshEvent, 5000);
+    }
+
+    async function loadUser() {
+      try {
+        const response = await fetch('/auth/me');
+        if (!response.ok) { window.location.href = '/auth/login'; return; }
+        currentUser = await response.json();
+        document.getElementById('user-name').textContent = currentUser.displayName;
+        const avatarEl = document.getElementById('user-avatar');
+        if (currentUser.profileImageUrl) {
+          avatarEl.innerHTML = `<img src="${currentUser.profileImageUrl}" alt="${currentUser.displayName}" class="user-avatar-img">`;
+        } else {
+          avatarEl.textContent = currentUser.displayName.charAt(0).toUpperCase();
+        }
+      } catch (err) { console.error(err); }
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      document.querySelector(`[onclick="switchTab('${tab}')"]`).classList.add('active');
+      document.getElementById(`tab-${tab}`).classList.add('active');
+      if (tab === 'history') loadHistory();
+    }
+
+    async function loadActiveEvent() {
+      try {
+        const response = await fetch('/api/admin/events/active');
+        const data = await response.json();
+        if (!data) { showNoEvent(); return; }
+        activeEvent = data;
+        showActiveEvent();
+        await loadGrid();
+        await loadClaims();
+        connectWebSocket();
+      } catch (err) { showNoEvent(); }
+    }
+
+    async function refreshEvent() {
+      if (!activeEvent) return;
+      try {
+        const response = await fetch(`/api/admin/events/${activeEvent.id}`);
+        if (response.ok) {
+          activeEvent = await response.json();
+          updateDisplay();
+        }
+      } catch (err) {}
+    }
+
+    function showNoEvent() {
+      document.getElementById('no-event').classList.remove('hidden');
+      document.getElementById('active-event').classList.add('hidden');
+    }
+
+    function showActiveEvent() {
+      document.getElementById('no-event').classList.add('hidden');
+      document.getElementById('active-event').classList.remove('hidden');
+      updateDisplay();
+    }
+
+    function updateDisplay() {
+      if (!activeEvent) return;
+      
+      document.getElementById('event-name').textContent = activeEvent.name;
+      document.getElementById('grid-link').href = `/event/${activeEvent.id}`;
+      
+      const statusLabels = {
+        'open': '🟢 Ouvert — Les viewers participent',
+        'drawing': '🎰 Révélation — Clique pour découvrir les gagnants !',
+        'completed': '✓ Terminé'
+      };
+      document.getElementById('event-status').textContent = statusLabels[activeEvent.status] || activeEvent.status;
+      
+      document.getElementById('stat-claimed').textContent = activeEvent.claimedCount || 0;
+      document.getElementById('stat-pending').textContent = activeEvent.pendingCount || 0;
+      document.getElementById('stat-available').textContent = activeEvent.availableCount || 0;
+      document.getElementById('stat-winners').textContent = activeEvent.winnersTotal || 0;
+      
+      // Bannière révélation
+      const isDrawing = activeEvent.status === 'drawing';
+      document.getElementById('reveal-banner').classList.toggle('hidden', !isDrawing);
+      document.getElementById('reveal-progress').textContent = `${activeEvent.winnersRevealed || 0}/${activeEvent.winnersTotal || 0}`;
+      if (gridData && gridData.revealProgress) {
+        document.getElementById('cells-revealed-progress').textContent = 
+          `${gridData.revealProgress.cellsRevealed || 0}/${gridData.revealProgress.totalCells || 0}`;
+      }
+      
+      document.getElementById('simulation-section').classList.toggle('hidden', activeEvent.status !== 'open');
+      
+      renderActions();
+      renderWinners();
+    }
+
+    function renderActions() {
+      const container = document.getElementById('actions');
+      
+      if (activeEvent.status === 'open') {
+        container.innerHTML = `
+          <button class="btn btn-warning" style="width:100%" onclick="stopClaims()">
+            🛑 Fermer les participations
+          </button>
+          <p class="text-muted mt-2" style="font-size: 0.8rem;">
+            Ensuite tu pourras révéler les cases gagnantes !
+          </p>
+        `;
+      } else if (activeEvent.status === 'drawing') {
+        const showingSecrets = document.getElementById('grid')?.classList.contains('show-secrets');
+        container.innerHTML = `
+          <div style="text-align: center; margin-bottom: 16px;">
+            <div style="font-size: 3rem;">🎰</div>
+            <p><strong>${activeEvent.winnersRevealed || 0}</strong> / ${activeEvent.winnersTotal || 0} gagnants révélés</p>
+          </div>
+          <button class="btn ${showingSecrets ? 'btn-accent' : 'btn-secondary'}" style="width:100%; margin-bottom: 8px;" onclick="toggleSecrets()">
+            ${showingSecrets ? '🙈 Masquer les gagnants' : '🎯 Afficher les gagnants'}
+          </button>
+          <button class="btn btn-success" style="width:100%" onclick="finishEvent()">
+            ✓ Terminer l'événement
+          </button>
+          <button class="btn btn-secondary mt-2" style="width:100%" onclick="reopenClaims()">
+            ↩ Rouvrir
+          </button>
+        `;
+      } else {
+        container.innerHTML = `
+          <div style="text-align: center; margin-bottom: 16px;">
+            <div style="font-size: 3rem;">🎉</div>
+            <p>Terminé !</p>
+          </div>
+          <button class="btn btn-primary" style="width:100%" onclick="showCreateModal()">
+            Nouvel événement
+          </button>
+        `;
+      }
+    }
+
+    async function loadGrid() {
+      try {
+        // Utiliser la route admin pour voir les numéros gagnants secrets
+        const response = await fetch(`/api/admin/events/${activeEvent.id}/grid`);
+        if (!response.ok) return;
+        gridData = await response.json();
+        renderGrid();
+      } catch (err) { console.error(err); }
+    }
+
+    function renderGrid() {
+      const isDrawing = activeEvent.status === 'drawing';
+      
+      let html = '<div class="bingo-grid-auto">';
+      
+      for (const cell of gridData.grid) {
+        const clickable = isDrawing && !cell.revealed;
+        const isSecretWinner = cell.isWinningNumber && !cell.revealed;
+        
+        const classes = [
+          'bingo-cell',
+          cell.status,
+          cell.revealed && cell.isWinner ? 'revealed-winner' : '',
+          cell.revealed && !cell.isWinner ? 'revealed-loser' : '',
+          isSecretWinner ? 'secret-winner' : '',
+          clickable ? 'clickable' : ''
+        ].filter(Boolean).join(' ');
+        
+        const onclick = clickable ? `onclick="revealCell(${cell.number})"` : '';
+        
+        html += `
+          <div class="${classes}" ${onclick} data-number="${cell.number}">
+            ${cell.revealed && cell.isWinner ? `<span style="position:absolute;top:2px;right:4px;font-size:0.7rem;">🏆</span>` : ''}
+            <span class="bingo-cell-number">${cell.number}</span>
+            ${cell.twitchName ? `<span class="bingo-cell-user">${cell.twitchName}</span>` : ''}
+          </div>
+        `;
+      }
+      
+      html += '</div>';
+      document.getElementById('grid').innerHTML = html;
+    }
+
+    async function revealCell(number) {
+      try {
+        const response = await fetch(`/api/admin/events/${activeEvent.id}/reveal/${number}`, { method: 'POST' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        
+        // Afficher le popup de résultat
+        showRevealPopup(result);
+        
+        await loadGrid();
+        await refreshEvent();
+      } catch (err) {
+        Toastify({
+          text: `❌ Erreur: ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--danger)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      }
+    }
+
+    function showRevealPopup(result) {
+      const popup = document.getElementById('reveal-popup');
+      popup.classList.remove('hidden', 'winner', 'loser');
+      
+      if (result.isWinner) {
+        popup.classList.add('winner');
+        popup.innerHTML = `
+          <div style="font-size: 4rem; margin-bottom: 16px;">🎉</div>
+          <div style="font-size: 2.5rem; font-weight: 700;">#${result.number}</div>
+          <div style="font-size: 1.5rem; margin-top: 8px;">GAGNANT !</div>
+          ${result.twitchName ? `<div style="margin-top: 12px; font-size: 1.2rem;">${result.twitchName}</div>` : '<div style="margin-top: 12px; opacity: 0.7;">Non réclamé</div>'}
+        `;
+      } else {
+        popup.classList.add('loser');
+        popup.innerHTML = `
+          <div style="font-size: 3rem; margin-bottom: 16px;">😔</div>
+          <div style="font-size: 2rem; font-weight: 600;">#${result.number}</div>
+          <div style="margin-top: 8px;">Pas gagnant</div>
+        `;
+      }
+      
+      // Cacher après 2 secondes
+      setTimeout(() => popup.classList.add('hidden'), result.isWinner ? 3000 : 1500);
+    }
+
+    function renderWinners() {
+      const winners = activeEvent.winners || [];
+      const section = document.getElementById('winners-section');
+      const list = document.getElementById('winners-list');
+      
+      if (winners.length === 0) { section.classList.add('hidden'); return; }
+      
+      section.classList.remove('hidden');
+      list.innerHTML = winners.map(w => `
+        <div class="winner-badge">
+          #${w.number} ${w.twitch_name ? `— ${w.twitch_name}` : '(non réclamé)'}
+        </div>
+      `).join('');
+    }
+
+    async function loadClaims() {
+      try {
+        const response = await fetch(`/api/admin/events/${activeEvent.id}/claims`);
+        if (!response.ok) return;
+        const claims = await response.json();
+        
+        const container = document.getElementById('claims-list');
+        if (claims.length === 0) { container.innerHTML = '<p class="text-muted">Aucun</p>'; return; }
+        
+        claims.sort((a, b) => (b.claimed_at || b.assigned_at) - (a.claimed_at || a.assigned_at));
+        container.innerHTML = claims.slice(0, 12).map(c => {
+          const canRegenerate = c.status === 'pending';
+          return `
+          <div class="claim-item">
+            <div class="claim-item-number">${c.number}</div>
+            <div class="claim-item-user">${c.twitch_name}</div>
+            <span class="claim-item-status ${c.status}">${c.status === 'pending' ? 'En attente' : c.status === 'claimed' ? 'Confirmé' : 'Expiré'}</span>
+            ${canRegenerate ? `<button onclick="regenerateClaimLink('${c.twitch_id}', '${c.twitch_name}')" style="padding: 4px 8px; font-size: 0.75rem; background: var(--accent-primary); color: white; border: none; border-radius: 4px; cursor: pointer; margin-left: 8px;" title="Régénérer le lien">🔄</button>` : ''}
+          </div>
+        `;
+        }).join('');
+      } catch (err) {}
+    }
+
+    // Actions API
+    async function stopClaims() {
+      if (!confirm('Fermer les participations ?')) return;
+      try {
+        const r = await fetch(`/api/admin/events/${activeEvent.id}/stop-claims`, { method: 'POST' });
+        if (!r.ok) throw new Error((await r.json()).error);
+        await loadActiveEvent();
+      } catch (err) {
+        Toastify({
+          text: `❌ Erreur: ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--danger)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      }
+    }
+
+    async function reopenClaims() {
+      if (!confirm('Rouvrir ?')) return;
+      try {
+        const r = await fetch(`/api/admin/events/${activeEvent.id}/reopen`, { method: 'POST' });
+        if (!r.ok) throw new Error((await r.json()).error);
+        await loadActiveEvent();
+      } catch (err) {
+        Toastify({
+          text: `❌ Erreur: ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--danger)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      }
+    }
+
+    function toggleSecrets() {
+      const gridContainer = document.getElementById('grid');
+      gridContainer.classList.toggle('show-secrets');
+      renderActions(); // Mettre à jour le texte du bouton
+    }
+
+    async function finishEvent() {
+      if (!confirm('Terminer ?')) return;
+      try {
+        const r = await fetch(`/api/admin/events/${activeEvent.id}/finish`, { method: 'POST' });
+        if (!r.ok) throw new Error((await r.json()).error);
+        await loadActiveEvent();
+      } catch (err) {
+        Toastify({
+          text: `❌ Erreur: ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--danger)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      }
+    }
+
+    // Récompenses Twitch
+    let rewardsList = [];
+    let linkedRewardId = null;
+
+    async function loadRewards() {
+      try {
+        const response = await fetch('/api/admin/rewards');
+        
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({ error: 'Erreur inconnue' }));
+          
+          // Cas spécial : utilisateur pas Affiliate
+          if (response.status === 403 && errorData.error === 'NOT_AFFILIATE') {
+            const statusDiv = document.getElementById('rewards-status');
+            statusDiv.innerHTML = `
+              <div style="padding: 16px; background: rgba(255, 184, 0, 0.15); border: 2px solid var(--warning); border-radius: 12px; color: var(--text-primary);">
+                <div style="font-weight: 600; margin-bottom: 8px; color: var(--warning);">⚠️ Accès aux récompenses non disponible</div>
+                <div style="font-size: 0.85rem; line-height: 1.6; color: var(--text-primary);">
+                  Tu dois être <strong>Twitch Affiliate</strong> ou <strong>Partner</strong> pour créer des récompenses de points de chaîne.
+                  <br><br>
+                  <strong style="color: var(--text-primary);">Conditions pour devenir Affiliate :</strong>
+                  <ul style="margin: 8px 0 0 20px; padding: 0; color: var(--text-secondary);">
+                    <li>50 followers minimum</li>
+                    <li>500 minutes de diffusion (30 derniers jours)</li>
+                    <li>7 jours de diffusion uniques (30 derniers jours)</li>
+                    <li>3 viewers moyens (30 derniers jours)</li>
+                  </ul>
+                  <br>
+                  <strong style="color: var(--text-primary);">En attendant :</strong> Tu peux utiliser la section "🧪 Simulation" pour tester le système !
+                </div>
+              </div>
+            `;
+            document.getElementById('rewards-list').classList.add('hidden');
+            return;
+          }
+          
+          throw new Error(errorData.message || 'Erreur chargement récompenses');
+        }
+        
+        const data = await response.json();
+        rewardsList = data.rewards || [];
+        linkedRewardId = data.linkedRewardId;
+        
+        renderRewards();
+        updateRewardsStatus();
+      } catch (err) {
+        const statusDiv = document.getElementById('rewards-status');
+        statusDiv.innerHTML = `
+          <div style="padding: 12px; background: rgba(255, 71, 71, 0.15); border: 2px solid var(--danger); border-radius: 12px; color: var(--text-primary);">
+            <strong style="color: var(--danger);">Erreur :</strong> <span style="color: var(--text-primary);">${err.message}</span>
+          </div>
+        `;
+        document.getElementById('rewards-list').classList.add('hidden');
+      }
+    }
+
+    function renderRewards() {
+      const container = document.getElementById('rewards-container');
+      const listDiv = document.getElementById('rewards-list');
+      
+      if (rewardsList.length === 0) {
+        container.innerHTML = '<p class="text-muted" style="font-size: 0.85rem;">Aucune récompense trouvée</p>';
+        listDiv.classList.remove('hidden');
+        return;
+      }
+
+      container.innerHTML = rewardsList.map(reward => {
+        const isLinked = reward.id === linkedRewardId;
+        const isEnabled = reward.is_enabled;
+        
+        return `
+          <div class="reward-item" style="
+            padding: 12px;
+            margin-bottom: 8px;
+            border: 2px solid ${isLinked ? 'var(--success)' : 'var(--border-color)'};
+            border-radius: var(--radius);
+            background: ${isLinked ? 'rgba(0,245,147,0.1)' : 'var(--bg-secondary)'};
+            cursor: pointer;
+            transition: all 0.2s;
+          " onclick="linkReward('${reward.id}')" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 4px;">
+              <div style="flex: 1;">
+                <div style="font-weight: 600; font-size: 0.95rem; color: ${isLinked ? 'var(--success)' : 'var(--text-primary)'};">
+                  ${reward.title} ${isLinked ? '✓' : ''}
+                </div>
+                <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px;">
+                  ${reward.cost} points
+                </div>
+              </div>
+              ${!isEnabled ? '<span style="font-size: 0.7rem; color: var(--danger);">Désactivée</span>' : ''}
+            </div>
+            ${reward.prompt ? `<div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 4px;">${reward.prompt}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+      
+      listDiv.classList.remove('hidden');
+    }
+
+    async function linkReward(rewardId) {
+      if (!confirm('Lier cette récompense au bingo ?')) return;
+      
+      try {
+        const response = await fetch('/api/admin/rewards/link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rewardId })
+        });
+        
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Erreur');
+        }
+        
+        linkedRewardId = rewardId;
+        updateRewardsStatus();
+        renderRewards();
+        
+        // Démarrer la connexion EventSub si pas déjà fait
+        try {
+          await fetch('/api/admin/eventsub/connect', { method: 'POST' });
+        } catch (err) {
+          console.warn('EventSub déjà connecté ou erreur:', err);
+        }
+        
+        Toastify({
+          text: '✅ Récompense liée avec succès !',
+          duration: 3000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--success)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      } catch (err) {
+        Toastify({
+          text: `❌ Erreur: ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--danger)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      }
+    }
+
+    function updateRewardsStatus() {
+      const statusDiv = document.getElementById('rewards-status');
+      
+      if (linkedRewardId) {
+        const reward = rewardsList.find(r => r.id === linkedRewardId);
+        statusDiv.innerHTML = `
+          <div style="color: var(--success); font-weight: 600;">
+            ✓ Récompense liée: ${reward ? reward.title : 'ID: ' + linkedRewardId}
+          </div>
+        `;
+      } else {
+        statusDiv.innerHTML = `
+          <div style="color: var(--warning);">
+            ⚠ Aucune récompense liée
+          </div>
+        `;
+      }
+    }
+
+    // Charger les récompenses au chargement de la page
+    window.addEventListener('load', () => {
+      setTimeout(loadRewards, 1000); // Attendre que l'auth soit chargé
+    });
+
+    // Création
+    function handleCreateSubmit(e) { e.preventDefault(); createEvent(); return false; }
+
+    async function createEvent() {
+      const form = document.getElementById('create-form');
+      const fd = new FormData(form);
+      
+      try {
+        const r = await fetch('/api/admin/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: fd.get('name'),
+            minNumber: parseInt(fd.get('minNumber')),
+            maxNumber: parseInt(fd.get('maxNumber')),
+            claimDurationSeconds: parseInt(fd.get('claimDurationSeconds')),
+            winnersCount: parseInt(fd.get('winnersCount')),
+            onePerUser: fd.get('onePerUser') === 'on',
+            showUsernames: fd.get('showUsernames') === 'on'
+          })
+        });
+        if (!r.ok) throw new Error((await r.json()).error);
+        hideCreateModal();
+        form.reset();
+        await loadActiveEvent();
+      } catch (err) {
+        Toastify({
+          text: `❌ Erreur: ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--danger)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      }
+    }
+
+    // Simulation
+    async function simulateReward() {
+      const username = document.getElementById('sim-username').value.trim();
+      if (!username) return;
+      
+      const resultEl = document.getElementById('sim-result');
+      resultEl.classList.remove('hidden');
+      resultEl.innerHTML = '<div class="spinner"></div>';
+      
+      try {
+        const r = await fetch(`/api/admin/events/${activeEvent.id}/simulate-reward`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ twitchId: 'sim_' + Math.random().toString(36).substr(2, 9), twitchName: username })
+        });
+        const result = await r.json();
+        if (!r.ok) throw new Error(result.error);
+        
+        resultEl.innerHTML = `<div style="padding: 12px; background: rgba(0,245,147,0.1); border-radius: 8px;"><strong>#${result.number}</strong> → <a href="${result.claimUrl}" target="_blank">Claim</a></div>`;
+        await loadGrid();
+        await loadClaims();
+        await refreshEvent();
+      } catch (err) {
+        resultEl.innerHTML = `<div style="padding: 12px; background: rgba(255,71,71,0.1); border-radius: 8px; color: var(--danger);">${err.message}</div>`;
+      }
+    }
+
+    async function regenerateClaimLink(twitchId, twitchName) {
+      if (!confirm(`Régénérer le lien de claim pour ${twitchName} ?`)) return;
+      
+      try {
+        const response = await fetch(`/api/admin/events/${activeEvent.id}/claims/regenerate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ twitchId })
+        });
+        
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Erreur');
+        }
+        
+        const result = await response.json();
+        
+        // Recharger la liste des claims
+        await loadClaims();
+        
+        // Créer un toast personnalisé avec le lien
+        const toastElement = document.createElement('div');
+        toastElement.style.cssText = 'padding: 16px; background: var(--bg-secondary); border: 2px solid var(--success); border-radius: 12px; color: var(--text-primary); box-shadow: 0 8px 30px rgba(0,0,0,0.4); min-width: 350px; max-width: 500px;';
+        toastElement.innerHTML = `
+          <div style="font-weight: 600; margin-bottom: 12px; color: var(--success); font-size: 1rem;">✅ Lien régénéré pour ${twitchName}</div>
+          <div style="background: rgba(145,71,255,0.1); padding: 10px; border-radius: 6px; margin-bottom: 12px; word-break: break-all; border: 1px solid rgba(145,71,255,0.3);">
+            <a href="${result.claimUrl}" target="_blank" style="color: var(--accent-primary); text-decoration: none; font-size: 0.9rem; display: block;">${result.claimUrl}</a>
+          </div>
+          <button onclick="navigator.clipboard.writeText('${result.claimUrl}'); Toastify({text: 'Lien copié !', duration: 2000, style: {background: 'var(--success)', borderRadius: '12px', padding: '16px'}}).showToast();" style="padding: 8px 16px; background: var(--accent-primary); color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 0.9rem; width: 100%; margin-bottom: 8px; transition: all 0.2s;" onmouseover="this.style.background='var(--accent-secondary)'" onmouseout="this.style.background='var(--accent-primary)'">📋 Copier le lien</button>
+          <div style="font-size: 0.75rem; color: var(--text-secondary); text-align: center;">⏰ Expire dans ${Math.floor(result.expiresIn / 60)} minutes</div>
+        `;
+        
+        Toastify({
+          node: toastElement,
+          duration: 10000,
+          gravity: "top",
+          position: "right",
+          stopOnFocus: true,
+          close: true
+        }).showToast();
+      } catch (err) {
+        Toastify({
+          text: `❌ Erreur: ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--danger)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      }
+    }
+
+    // Historique
+    async function loadHistory() {
+      const container = document.getElementById('history-list');
+      try {
+        const r = await fetch('/api/admin/events');
+        const events = await r.json();
+        if (events.length === 0) { container.innerHTML = '<p class="text-muted text-center">Aucun</p>'; return; }
+        
+        container.innerHTML = events.map(evt => {
+          const date = new Date(evt.created_at * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+          return `<div class="history-item" onclick="showHistoryDetails(${evt.id})"><div><strong>${evt.name}</strong><p class="text-muted" style="font-size: 0.85rem;">${date}</p></div><span class="history-status ${evt.status}">${evt.status}</span></div>`;
+        }).join('');
+      } catch (err) { container.innerHTML = '<p class="text-muted">Erreur</p>'; }
+    }
+
+    async function showHistoryDetails(eventId) {
+      try {
+        const [eventRes, winnersRes] = await Promise.all([
+          fetch(`/api/admin/events/${eventId}`),
+          fetch(`/api/admin/events/${eventId}/winners`)
+        ]);
+        const event = await eventRes.json();
+        const winners = await winnersRes.json();
+        
+        document.getElementById('history-modal-title').textContent = event.name;
+        document.getElementById('history-modal-content').innerHTML = `
+          <div style="display: grid; gap: 16px;">
+            <div><span class="text-muted">Grille:</span> ${event.min_number}-${event.max_number} (${event.winners_count} gagnants)</div>
+            <div><span class="text-muted">Participants:</span> ${event.claimedCount}</div>
+            <div><span class="text-muted">Gagnants:</span>
+              <div class="winners-list" style="margin-top: 8px;">
+                ${winners.length > 0 ? winners.map(w => `<div class="winner-badge">#${w.number} ${w.twitch_name || ''}</div>`).join('') : '<span class="text-muted">Aucun révélé</span>'}
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById('history-modal').classList.add('active');
+      } catch (err) { alert('Erreur'); }
+    }
+
+    function hideHistoryModal() { document.getElementById('history-modal').classList.remove('active'); }
+    function showCreateModal() { document.getElementById('create-modal').classList.add('active'); }
+    function hideCreateModal() { document.getElementById('create-modal').classList.remove('active'); }
+    function copyGridUrl() { navigator.clipboard.writeText(`${window.location.origin}/event/${activeEvent.id}`); alert('Copié !'); }
+
+    function connectWebSocket() {
+      if (!activeEvent) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws?eventId=${activeEvent.id}`);
+      ws.onmessage = async () => { await loadGrid(); await loadClaims(); await refreshEvent(); };
+      ws.onclose = () => setTimeout(connectWebSocket, 3000);
+    }
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { hideCreateModal(); hideHistoryModal(); } });
+    init();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "name": "twitch-simple-bingo",
+  "version": "1.0.0",
+  "description": "Système de bingo interactif pour Twitch avec récompenses de points de chaîne",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "keywords": [
+    "twitch",
+    "bingo",
+    "channel-points",
+    "eventsub"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^11.6.0",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "nanoid": "^5.0.9",
+    "ws": "^8.18.0"
+  }
+}

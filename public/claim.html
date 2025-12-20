@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confirmer ton numéro — Bingo</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+</head>
+<body>
+  <div class="claim-container">
+    <div class="card claim-card" id="claim-content">
+      <div class="loading">
+        <div class="spinner"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const token = window.location.pathname.split('/').pop();
+    let claimData = null;
+    let timerInterval = null;
+
+    async function init() {
+      try {
+        const response = await fetch(`/api/claim/${token}`);
+        if (!response.ok) {
+          throw new Error('Claim introuvable');
+        }
+        
+        claimData = await response.json();
+        renderClaim();
+        
+        if (claimData.status === 'pending') {
+          startTimer();
+        }
+      } catch (err) {
+        renderError('Ce lien est invalide ou a expiré.');
+      }
+    }
+
+    function renderClaim() {
+      const container = document.getElementById('claim-content');
+      
+      if (claimData.status === 'claimed') {
+        container.innerHTML = `
+          <div class="claim-number">${claimData.number}</div>
+          <h1 class="claim-title">Déjà confirmé !</h1>
+          <p class="claim-subtitle">
+            Tu as déjà confirmé le numéro <strong>${claimData.number}</strong> pour l'événement "${claimData.eventName}".
+          </p>
+          <div class="claim-success">
+            <p style="font-size: 1.5rem; margin-bottom: 8px;">✓</p>
+            <p>Bonne chance pour le tirage !</p>
+          </div>
+        `;
+        return;
+      }
+      
+      if (claimData.status === 'expired') {
+        container.innerHTML = `
+          <div class="claim-number" style="background: var(--danger);">${claimData.number}</div>
+          <h1 class="claim-title">Temps écoulé</h1>
+          <p class="claim-subtitle">
+            Tu n'as pas confirmé à temps. Le numéro ${claimData.number} est à nouveau disponible.
+          </p>
+          <div class="claim-error">
+            <p>Tente à nouveau avec une nouvelle récompense !</p>
+          </div>
+        `;
+        return;
+      }
+      
+      if (claimData.eventStatus !== 'open') {
+        container.innerHTML = `
+          <div class="claim-number" style="opacity: 0.5;">${claimData.number}</div>
+          <h1 class="claim-title">Événement terminé</h1>
+          <p class="claim-subtitle">
+            L'événement "${claimData.eventName}" est maintenant fermé.
+          </p>
+        `;
+        return;
+      }
+      
+      // Claim en attente
+      container.innerHTML = `
+        <div class="claim-number">${claimData.number}</div>
+        <h1 class="claim-title">Ton numéro : ${claimData.number}</h1>
+        <p class="claim-subtitle">
+          Salut <strong>${claimData.twitchName}</strong> ! Confirme vite ton numéro pour l'événement "${claimData.eventName}".
+        </p>
+        <div class="claim-timer" id="timer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M12 6v6l4 2"/>
+          </svg>
+          <span id="timer-value">--:--</span>
+        </div>
+        <button class="btn btn-success btn-lg" id="confirm-btn" onclick="confirmClaim()">
+          Confirmer mon numéro
+        </button>
+      `;
+      
+      updateTimer();
+    }
+
+    function startTimer() {
+      timerInterval = setInterval(updateTimer, 1000);
+    }
+
+    function updateTimer() {
+      const now = Math.floor(Date.now() / 1000);
+      const remaining = Math.max(0, claimData.remainingSeconds - (now - Math.floor(Date.now() / 1000)));
+      
+      // Recalculer depuis expiresAt
+      const actualRemaining = Math.max(0, claimData.expiresAt - now);
+      
+      const timerEl = document.getElementById('timer-value');
+      if (!timerEl) return;
+      
+      if (actualRemaining <= 0) {
+        clearInterval(timerInterval);
+        claimData.status = 'expired';
+        renderClaim();
+        return;
+      }
+      
+      const mins = Math.floor(actualRemaining / 60);
+      const secs = actualRemaining % 60;
+      timerEl.textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
+      
+      // Changer la couleur si peu de temps
+      if (actualRemaining < 30) {
+        document.querySelector('.claim-timer').style.borderColor = 'var(--danger)';
+        document.querySelector('.claim-timer').style.color = 'var(--danger)';
+      }
+    }
+
+    async function confirmClaim() {
+      const btn = document.getElementById('confirm-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner"></div>';
+      
+      try {
+        const response = await fetch(`/api/claim/${token}/validate`, {
+          method: 'POST'
+        });
+        
+        const result = await response.json();
+        
+        if (!response.ok) {
+          throw new Error(result.error || 'Erreur lors de la confirmation');
+        }
+        
+        claimData.status = 'claimed';
+        clearInterval(timerInterval);
+        renderClaim();
+        
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Confirmer mon numéro';
+        renderError(err.message);
+      }
+    }
+
+    function renderError(message) {
+      const container = document.getElementById('claim-content');
+      container.innerHTML = `
+        <div style="font-size: 4rem; margin-bottom: 24px;">😕</div>
+        <h1 class="claim-title">Oups...</h1>
+        <div class="claim-error">
+          <p>${message}</p>
+        </div>
+        <a href="/" class="btn btn-secondary mt-6">Retour à l'accueil</a>
+      `;
+    }
+
+    init();
+  </script>
+</body>
+</html>
+
