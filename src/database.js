@@ -1,11 +1,19 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { mkdirSync } from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Utiliser un chemin configurable via DB_PATH ou par défaut à la racine
 const dbDir = process.env.DB_PATH || path.join(__dirname, '..');
 const dbPath = path.join(dbDir, 'bingo.db');
+
+// Créer le répertoire s'il n'existe pas
+try {
+  mkdirSync(dbDir, { recursive: true });
+} catch (e) {
+  // Le répertoire existe déjà ou erreur de permissions
+}
 
 export const db = new Database(dbPath);
 
