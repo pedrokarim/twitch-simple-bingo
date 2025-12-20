@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Script de déploiement pour Twitch Simple Bingo
+# Script de déploiement pour Twitch Simple Bingo (Version 1.0.0)
 # Usage: ./deploy.sh [start|stop|restart|logs|status|build|update]
 
 COMPOSE_FILE="docker-compose.yml"
