@@ -78,6 +78,12 @@
       box-shadow: none !important;
     }
     
+    /* Activités cliquables */
+    .activity-item.clickable:hover {
+      background: var(--bg-secondary) !important;
+      transform: translateX(4px);
+    }
+    
     /* Indicateur secret pour admin (numéro gagnant non révélé) - caché par défaut */
     .bingo-cell.secret-winner::before {
       content: '🎯';
@@ -104,6 +110,39 @@
     .bingo-cell.animate__animated {
       z-index: 100 !important;
       pointer-events: none !important;
+    }
+    
+    /* Bouton de révocation sur les cases */
+    .revoke-btn {
+      position: absolute;
+      top: -8px;
+      right: -8px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--danger);
+      border: 2px solid var(--bg-primary);
+      color: white;
+      font-size: 14px;
+      font-weight: bold;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(0.8);
+      transition: all 0.15s ease;
+      z-index: 1000;
+      pointer-events: auto !important;
+    }
+    .bingo-cell:hover .revoke-btn {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .revoke-btn:hover {
+      background: #ff3333;
+      transform: scale(1.15);
     }
     
     .winners-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -223,6 +262,7 @@
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('current')">Événement actuel</button>
+      <button class="tab-btn" onclick="switchTab('activities')">📋 Activités</button>
       <button class="tab-btn" onclick="switchTab('history')">Historique</button>
     </div>
 
@@ -328,6 +368,17 @@
       </div>
     </div>
 
+    <!-- Tab: Activités -->
+    <div id="tab-activities" class="tab-content" style="padding: 24px;">
+      <div class="card" style="max-width: 900px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h2 class="card-title" style="margin: 0;">Activités récentes</h2>
+          <button class="btn btn-secondary btn-sm" onclick="loadActivities()">🔄 Rafraîchir</button>
+        </div>
+        <div id="activities-list"><div class="loading"><div class="spinner"></div></div></div>
+      </div>
+    </div>
+
     <!-- Tab: Historique -->
     <div id="tab-history" class="tab-content" style="padding: 24px;">
       <div class="card" style="max-width: 900px; margin: 0 auto;">
@@ -425,6 +476,194 @@
       document.querySelector(`[onclick="switchTab('${tab}')"]`).classList.add('active');
       document.getElementById(`tab-${tab}`).classList.add('active');
       if (tab === 'history') loadHistory();
+      if (tab === 'activities') loadActivities();
+    }
+    
+    async function loadActivities() {
+      const container = document.getElementById('activities-list');
+      container.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+      
+      try {
+        // Charger les activités récentes (de tous les événements)
+        const response = await fetch('/api/admin/activities?limit=100');
+        const activities = await response.json();
+        
+        if (activities.length === 0) {
+          container.innerHTML = '<p class="text-muted" style="text-align: center; padding: 40px;">Aucune activité enregistrée</p>';
+          return;
+        }
+        
+        // Stocker les activités pour les détails
+        window.activitiesData = activities;
+        
+        // Grouper par date
+        const grouped = {};
+        activities.forEach(a => {
+          const date = new Date(a.created_at * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+          if (!grouped[date]) grouped[date] = [];
+          grouped[date].push(a);
+        });
+        
+        let html = '';
+        for (const [date, acts] of Object.entries(grouped)) {
+          html += `<div style="margin-bottom: 20px;">
+            <div style="font-weight: 600; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 12px; text-transform: capitalize;">${date}</div>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              ${acts.map(a => `
+                <div class="activity-item ${a.hasDetails ? 'clickable' : ''}" style="display: flex; gap: 12px; padding: 12px; background: var(--bg-tertiary); border-radius: 8px; align-items: flex-start; ${a.hasDetails ? 'cursor: pointer; transition: background 0.2s;' : ''}" ${a.hasDetails ? `onclick="showActivityDetails(${a.id})"` : ''}>
+                  <div style="font-size: 1.3rem;">${a.icon}</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 0.95rem;">${a.message}</div>
+                    ${a.subtitle ? `<div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 2px;">${a.subtitle}</div>` : ''}
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
+                      ${a.timeStr}${a.event_name ? ` • <span style="color: var(--accent-primary);">${a.event_name}</span>` : ''}
+                      ${a.hasDetails ? ' • <span style="color: var(--accent-secondary);">📋 Détails</span>' : ''}
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>`;
+        }
+        
+        container.innerHTML = html;
+      } catch (err) {
+        container.innerHTML = '<p class="text-muted" style="text-align: center;">Erreur de chargement</p>';
+      }
+    }
+    
+    function showActivityDetails(activityId) {
+      const activity = window.activitiesData?.find(a => a.id === activityId);
+      if (!activity || !activity.details) return;
+      
+      const details = activity.details;
+      
+      // Formater les détails pour l'affichage
+      let detailsHtml = '<div style="display: grid; gap: 12px;">';
+      
+      // Infos générales
+      detailsHtml += `
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
+            <div class="text-muted" style="font-size: 0.75rem;">ID Activité</div>
+            <div style="font-family: monospace;">#${activity.id}</div>
+          </div>
+          <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
+            <div class="text-muted" style="font-size: 0.75rem;">Date/Heure</div>
+            <div>${activity.fullDateStr || activity.timeStr}</div>
+          </div>
+        </div>
+      `;
+      
+      // Utilisateur concerné
+      if (activity.twitch_name) {
+        detailsHtml += `
+          <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
+            <div class="text-muted" style="font-size: 0.75rem;">Utilisateur</div>
+            <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+              <strong>${activity.twitch_name}</strong>
+              ${activity.twitch_id ? `<span class="text-muted" style="font-size: 0.8rem;">(ID: ${activity.twitch_id})</span>` : ''}
+            </div>
+          </div>
+        `;
+      }
+      
+      // Case concernée
+      if (activity.number) {
+        detailsHtml += `
+          <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
+            <div class="text-muted" style="font-size: 0.75rem;">Case concernée</div>
+            <div style="font-size: 1.2rem; font-weight: 600; color: var(--accent-primary);">#${activity.number}</div>
+          </div>
+        `;
+      }
+      
+      // Détails spécifiques
+      if (Object.keys(details).length > 0) {
+        detailsHtml += '<div style="border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px;"><div class="text-muted" style="font-size: 0.75rem; margin-bottom: 8px;">Détails supplémentaires</div>';
+        
+        for (const [key, value] of Object.entries(details)) {
+          if (value === null || value === undefined) continue;
+          
+          let displayValue = value;
+          let displayKey = formatDetailKey(key);
+          
+          // Formatage spécial selon le type de valeur
+          if (key === 'claimUrl') {
+            displayValue = `<div style="display: flex; gap: 8px; align-items: center;">
+              <input type="text" readonly value="${value}" style="flex: 1; padding: 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-secondary); font-size: 0.8rem;">
+              <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${value}'); this.textContent='✓';">📋</button>
+            </div>`;
+          } else if (key === 'expiresAt' || key === 'assignedAt' || key === 'claimedAt') {
+            displayValue = new Date(value * 1000).toLocaleString('fr-FR');
+          } else if (key === 'responseTime' || key === 'duration' || key === 'expiresIn') {
+            displayValue = formatActivityDuration(value);
+          } else if (typeof value === 'boolean') {
+            displayValue = value ? '✅ Oui' : '❌ Non';
+          } else if (typeof value === 'object') {
+            displayValue = JSON.stringify(value, null, 2);
+          }
+          
+          detailsHtml += `
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border);">
+              <span class="text-muted">${displayKey}</span>
+              <span style="text-align: right; max-width: 60%;">${displayValue}</span>
+            </div>
+          `;
+        }
+        
+        detailsHtml += '</div>';
+      }
+      
+      detailsHtml += '</div>';
+      
+      Dialog.show(
+        activity.icon,
+        `<div style="text-align: left; font-size: 0.9rem;"><strong style="font-size: 1rem;">Détails de l'activité</strong></div><div style="margin-top: 12px; text-align: left;">${detailsHtml}</div>`,
+        `<button class="btn btn-primary" onclick="Dialog.close(true)">Fermer</button>`
+      );
+    }
+    
+    function formatDetailKey(key) {
+      const translations = {
+        claimUrl: '🔗 Lien de claim',
+        expiresAt: '⏰ Expire le',
+        expiresIn: '⏱️ Durée de validité',
+        eventName: '🎲 Événement',
+        responseTime: '⚡ Temps de réponse',
+        assignedAt: '📅 Assigné le',
+        claimedAt: '✅ Confirmé le',
+        previousStatus: '📊 Statut précédent',
+        totalParticipants: '👥 Total participants',
+        claimedCount: '✅ Confirmés',
+        pendingCount: '⏳ En attente',
+        winnersRevealed: '🏆 Gagnants révélés',
+        winnersTotal: '🎯 Total gagnants',
+        drawOrder: '🔢 Ordre de tirage',
+        hasClaim: '📝 Réclamée',
+        minNumber: '1️⃣ Numéro min',
+        maxNumber: '🔢 Numéro max',
+        totalNumbers: '📊 Total cases',
+        winnersCount: '🏆 Nombre gagnants',
+        claimDurationSeconds: '⏱️ Durée de claim',
+        onePerUser: '👤 Un seul par utilisateur',
+        drawMode: '🎲 Mode de tirage',
+        showUsernames: '👁️ Afficher pseudos',
+        duration: '⏱️ Durée totale'
+      };
+      return translations[key] || key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
+    }
+    
+    function formatActivityDuration(seconds) {
+      if (seconds < 60) return `${seconds} secondes`;
+      if (seconds < 3600) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins}m ${secs}s`;
+      }
+      const hours = Math.floor(seconds / 3600);
+      const mins = Math.floor((seconds % 3600) / 60);
+      return `${hours}h ${mins}m`;
     }
 
     async function loadActiveEvent() {
@@ -549,12 +788,14 @@
 
     function renderGrid() {
       const isDrawing = activeEvent.status === 'drawing';
+      const isOpen = activeEvent.status === 'open';
       
       let html = '<div class="bingo-grid-auto">';
       
       for (const cell of gridData.grid) {
         const clickable = isDrawing && !cell.revealed;
         const isSecretWinner = cell.isWinningNumber && !cell.revealed;
+        const canRevoke = isOpen && (cell.status === 'claimed' || cell.status === 'pending');
         
         const classes = [
           'bingo-cell',
@@ -569,6 +810,7 @@
         
         html += `
           <div class="${classes}" ${onclick} data-number="${cell.number}">
+            ${canRevoke ? `<button class="revoke-btn" onclick="event.stopPropagation(); revokeClaim(${cell.number}, '${(cell.twitchName || '').replace(/'/g, "\\'")}');" title="Révoquer">×</button>` : ''}
             ${cell.revealed && cell.isWinner ? `<span style="position:absolute;top:2px;right:4px;font-size:0.7rem;">🏆</span>` : ''}
             <span class="bingo-cell-number">${cell.number}</span>
             ${cell.twitchName ? `<span class="bingo-cell-user">${cell.twitchName}</span>` : ''}
@@ -635,6 +877,38 @@
             borderRadius: "12px",
             padding: "16px"
           }
+        }).showToast();
+      }
+    }
+
+    async function revokeClaim(number, twitchName) {
+      const displayName = twitchName || `Case #${number}`;
+      if (!await Dialog.danger(`Révoquer la participation de <strong>${displayName}</strong> ?`, 'Révoquer', '🗑️')) return;
+      
+      try {
+        const response = await fetch(`/api/admin/events/${activeEvent.id}/claims/${number}`, { method: 'DELETE' });
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Erreur lors de la révocation');
+        }
+        
+        Toastify({
+          text: `✅ Participation révoquée`,
+          duration: 2000,
+          gravity: "top",
+          position: "right",
+          style: { background: "var(--success)", borderRadius: "12px", padding: "12px 20px" }
+        }).showToast();
+        
+        await loadGrid();
+        await refreshEvent();
+      } catch (err) {
+        Toastify({
+          text: `❌ ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: { background: "var(--danger)", borderRadius: "12px", padding: "16px" }
         }).showToast();
       }
     }
@@ -1032,29 +1306,30 @@
         
         const result = await response.json();
         
-        // Recharger la liste des claims
+        // Recharger la liste des claims et la grille
         await loadClaims();
+        await loadGrid();
         
-        // Créer un toast personnalisé avec le lien
-        const toastElement = document.createElement('div');
-        toastElement.style.cssText = 'padding: 16px; background: var(--bg-secondary); border: 2px solid var(--success); border-radius: 12px; color: var(--text-primary); box-shadow: 0 8px 30px rgba(0,0,0,0.4); min-width: 350px; max-width: 500px;';
-        toastElement.innerHTML = `
-          <div style="font-weight: 600; margin-bottom: 12px; color: var(--success); font-size: 1rem;">✅ Lien régénéré pour ${twitchName}</div>
-          <div style="background: rgba(145,71,255,0.1); padding: 10px; border-radius: 6px; margin-bottom: 12px; word-break: break-all; border: 1px solid rgba(145,71,255,0.3);">
-            <a href="${result.claimUrl}" target="_blank" style="color: var(--accent-primary); text-decoration: none; font-size: 0.9rem; display: block;">${result.claimUrl}</a>
+        // Afficher le dialog avec le lien
+        const claimUrl = result.claimUrl;
+        const expiresMin = Math.floor(result.expiresIn / 60);
+        
+        Dialog.show('🔗', `
+          <div style="margin-bottom: 16px;">
+            <strong>Lien régénéré pour ${twitchName}</strong>
           </div>
-          <button onclick="navigator.clipboard.writeText('${result.claimUrl}'); Toastify({text: 'Lien copié !', duration: 2000, style: {background: 'var(--success)', borderRadius: '12px', padding: '16px'}}).showToast();" style="padding: 8px 16px; background: var(--accent-primary); color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 0.9rem; width: 100%; margin-bottom: 8px; transition: all 0.2s;" onmouseover="this.style.background='var(--accent-secondary)'" onmouseout="this.style.background='var(--accent-primary)'">📋 Copier le lien</button>
-          <div style="font-size: 0.75rem; color: var(--text-secondary); text-align: center;">⏰ Expire dans ${Math.floor(result.expiresIn / 60)} minutes</div>
-        `;
-        
-        Toastify({
-          node: toastElement,
-          duration: 10000,
-          gravity: "top",
-          position: "right",
-          stopOnFocus: true,
-          close: true
-        }).showToast();
+          <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+            <input type="text" value="${claimUrl}" readonly 
+              style="flex: 1; padding: 10px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 0.85rem; min-width: 0;"
+              onclick="this.select()">
+          </div>
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px;">⏰ Expire dans ${expiresMin} minutes</div>
+        `, `
+          <button class="btn btn-primary" onclick="navigator.clipboard.writeText('${claimUrl}'); Dialog.close(true); Toastify({text: '✅ Lien copié !', duration: 2000, gravity: 'top', position: 'right', style: {background: 'var(--success)', borderRadius: '12px', padding: '12px 20px'}}).showToast();">
+            📋 Copier le lien
+          </button>
+          <button class="btn btn-secondary" onclick="Dialog.close(false)">Fermer</button>
+        `);
       } catch (err) {
         Toastify({
           text: `❌ Erreur: ${err.message}`,
@@ -1087,27 +1362,117 @@
 
     async function showHistoryDetails(eventId) {
       try {
-        const [eventRes, winnersRes] = await Promise.all([
+        const [eventRes, winnersRes, claimsRes, activitiesRes] = await Promise.all([
           fetch(`/api/admin/events/${eventId}`),
-          fetch(`/api/admin/events/${eventId}/winners`)
+          fetch(`/api/admin/events/${eventId}/winners`),
+          fetch(`/api/admin/events/${eventId}/all-claims`),
+          fetch(`/api/admin/events/${eventId}/activities?limit=50`)
         ]);
         const event = await eventRes.json();
         const winners = await winnersRes.json();
+        const claims = await claimsRes.json();
+        const activities = await activitiesRes.json();
+        
+        const createdDate = new Date(event.created_at * 1000).toLocaleString('fr-FR');
+        const closedDate = event.closed_at ? new Date(event.closed_at * 1000).toLocaleString('fr-FR') : '-';
+        
+        // Stocker les activités pour la modale de détails
+        window.historyActivities = activities;
         
         document.getElementById('history-modal-title').textContent = event.name;
         document.getElementById('history-modal-content').innerHTML = `
-          <div style="display: grid; gap: 16px;">
-            <div><span class="text-muted">Grille:</span> ${event.min_number}-${event.max_number} (${event.winners_count} gagnants)</div>
-            <div><span class="text-muted">Participants:</span> ${event.claimedCount}</div>
-            <div><span class="text-muted">Gagnants:</span>
-              <div class="winners-list" style="margin-top: 8px;">
-                ${winners.length > 0 ? winners.map(w => `<div class="winner-badge">#${w.number} ${w.twitch_name || ''}</div>`).join('') : '<span class="text-muted">Aucun révélé</span>'}
+          <div style="display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border);">
+            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; border-bottom: 2px solid var(--accent-primary);" onclick="showHistoryTab('info', this)">📊 Infos</button>
+            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; opacity: 0.7;" onclick="showHistoryTab('participants', this)">👥 Participants (${claims.length})</button>
+            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; opacity: 0.7;" onclick="showHistoryTab('activities', this)">📋 Activités</button>
+          </div>
+          
+          <div id="history-tab-info">
+            <div style="display: grid; gap: 12px;">
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
+                  <div class="text-muted" style="font-size: 0.8rem;">Grille</div>
+                  <div style="font-size: 1.1rem; font-weight: 600;">${event.min_number} - ${event.max_number}</div>
+                </div>
+                <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
+                  <div class="text-muted" style="font-size: 0.8rem;">Gagnants prévus</div>
+                  <div style="font-size: 1.1rem; font-weight: 600;">${event.winners_count}</div>
+                </div>
+                <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
+                  <div class="text-muted" style="font-size: 0.8rem;">Créé le</div>
+                  <div style="font-size: 0.9rem;">${createdDate}</div>
+                </div>
+                <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
+                  <div class="text-muted" style="font-size: 0.8rem;">Terminé le</div>
+                  <div style="font-size: 0.9rem;">${closedDate}</div>
+                </div>
               </div>
+              <div style="margin-top: 8px;">
+                <div class="text-muted" style="margin-bottom: 8px;">🏆 Gagnants révélés:</div>
+                <div class="winners-list">
+                  ${winners.length > 0 ? winners.map(w => `<div class="winner-badge">#${w.number} ${w.twitch_name || '(non réclamé)'}</div>`).join('') : '<span class="text-muted">Aucun révélé</span>'}
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div id="history-tab-participants" style="display: none;">
+            <div style="max-height: 300px; overflow-y: auto;">
+              ${claims.length > 0 ? claims.map(c => `
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 6px;">
+                  <div>
+                    <strong>${c.twitch_name}</strong>
+                    <span style="color: var(--text-muted); margin-left: 8px;">#${c.number}</span>
+                  </div>
+                  <span class="claim-item-status ${c.status}" style="font-size: 0.8rem;">${c.status === 'claimed' ? '✅ Confirmé' : c.status === 'pending' ? '⏳ En attente' : '❌ Expiré'}</span>
+                </div>
+              `).join('') : '<p class="text-muted">Aucun participant</p>'}
+            </div>
+          </div>
+          
+          <div id="history-tab-activities" style="display: none;">
+            <div style="max-height: 300px; overflow-y: auto;">
+              ${activities.length > 0 ? activities.map(a => `
+                <div class="activity-item ${a.hasDetails ? 'clickable' : ''}" style="display: flex; gap: 12px; padding: 10px 8px; border-bottom: 1px solid var(--border); ${a.hasDetails ? 'cursor: pointer;' : ''}" ${a.hasDetails ? `onclick="showHistoryActivityDetails(${a.id})"` : ''}>
+                  <div style="font-size: 1.2rem;">${a.icon}</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 0.9rem;">${a.message}</div>
+                    ${a.subtitle ? `<div style="font-size: 0.8rem; color: var(--text-secondary);">${a.subtitle}</div>` : ''}
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
+                      ${a.timeStr}
+                      ${a.hasDetails ? ' • <span style="color: var(--accent-secondary);">📋</span>' : ''}
+                    </div>
+                  </div>
+                </div>
+              `).join('') : '<p class="text-muted">Aucune activité enregistrée</p>'}
             </div>
           </div>
         `;
         document.getElementById('history-modal').classList.add('active');
       } catch (err) { Dialog.error('Une erreur est survenue'); }
+    }
+    
+    function showHistoryTab(tabName, btn) {
+      // Masquer tous les onglets
+      document.querySelectorAll('[id^="history-tab-"]').forEach(tab => tab.style.display = 'none');
+      // Afficher l'onglet sélectionné
+      document.getElementById('history-tab-' + tabName).style.display = 'block';
+      // Mettre à jour les boutons
+      btn.parentElement.querySelectorAll('button').forEach(b => {
+        b.style.borderBottom = 'none';
+        b.style.opacity = '0.7';
+      });
+      btn.style.borderBottom = '2px solid var(--accent-primary)';
+      btn.style.opacity = '1';
+    }
+    
+    function showHistoryActivityDetails(activityId) {
+      const activity = window.historyActivities?.find(a => a.id === activityId);
+      if (!activity || !activity.details) return;
+      
+      // Réutiliser la même logique que showActivityDetails
+      window.activitiesData = window.historyActivities;
+      showActivityDetails(activityId);
     }
 
     function hideHistoryModal() { document.getElementById('history-modal').classList.remove('active'); }

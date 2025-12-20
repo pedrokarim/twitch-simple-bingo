@@ -113,7 +113,21 @@ db.exec(`
     UNIQUE(event_id, number)
   );
 
+  -- Table des logs d'activité
+  CREATE TABLE IF NOT EXISTS activity_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    twitch_id TEXT,
+    twitch_name TEXT,
+    number INTEGER,
+    details TEXT,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (event_id) REFERENCES events(id)
+  );
+
   -- Index pour les recherches fréquentes
+  CREATE INDEX IF NOT EXISTS idx_activity_event ON activity_logs(event_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_claims_event_status ON claims(event_id, status);
   CREATE INDEX IF NOT EXISTS idx_claims_token ON claims(claim_token);
   CREATE INDEX IF NOT EXISTS idx_claims_twitch_id ON claims(event_id, twitch_id);

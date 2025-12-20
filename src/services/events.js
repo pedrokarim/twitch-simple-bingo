@@ -1,5 +1,6 @@
 import db from '../database.js';
 import { config } from '../config.js';
+import { logActivity, ActivityType } from './activity.js';
 
 /**
  * Crée un nouvel événement bingo
@@ -54,6 +55,23 @@ export function createEvent(streamerId, options = {}) {
 
   console.log(`Événement créé avec numéros gagnants: ${winningNumbers.join(', ')}`);
 
+  const eventName = options.name || `Bingo ${new Date().toLocaleDateString('fr-FR')}`;
+
+  // Logger l'activité avec détails enrichis
+  logActivity(eventId, ActivityType.EVENT_CREATED, {
+    details: {
+      eventName,
+      minNumber,
+      maxNumber,
+      totalNumbers: maxNumber - minNumber + 1,
+      winnersCount,
+      claimDurationSeconds: options.claimDurationSeconds || config.bingo.defaultClaimDurationSeconds,
+      onePerUser: options.onePerUser !== false,
+      drawMode: options.drawMode || 'manual',
+      showUsernames: options.showUsernames !== false
+    }
+  });
+
   return getEventById(eventId);
 }
 
@@ -96,7 +114,25 @@ export function stopClaims(eventId) {
   if (!event) throw new Error('Événement introuvable');
   if (event.status !== 'open') throw new Error('L\'événement n\'est pas ouvert');
 
+  // Compter les participants avant de fermer
+  const stats = db.prepare(`
+    SELECT 
+      COUNT(CASE WHEN status = 'claimed' THEN 1 END) as claimed,
+      COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending
+    FROM claims WHERE event_id = ?
+  `).get(eventId);
+
   db.prepare(`UPDATE events SET status = 'drawing' WHERE id = ?`).run(eventId);
+
+  logActivity(eventId, ActivityType.EVENT_CLOSED, {
+    details: {
+      eventName: event.name,
+      claimedCount: stats.claimed,
+      pendingCount: stats.pending,
+      totalParticipants: stats.claimed + stats.pending
+    }
+  });
+
   return getEventById(eventId);
 }
 
@@ -109,6 +145,13 @@ export function reopenClaims(eventId) {
   if (event.status !== 'drawing') throw new Error('L\'événement n\'est pas en mode tirage');
 
   db.prepare(`UPDATE events SET status = 'open' WHERE id = ?`).run(eventId);
+
+  logActivity(eventId, ActivityType.EVENT_REOPENED, {
+    details: {
+      eventName: event.name
+    }
+  });
+
   return getEventById(eventId);
 }
 
@@ -120,7 +163,26 @@ export function finishEvent(eventId) {
   if (!event) throw new Error('Événement introuvable');
   if (event.status === 'completed') throw new Error('L\'événement est déjà terminé');
 
+  // Récupérer les stats finales
+  const stats = db.prepare(`
+    SELECT COUNT(*) as claimed FROM claims WHERE event_id = ? AND status = 'claimed'
+  `).get(eventId);
+
+  const winners = db.prepare(`
+    SELECT COUNT(*) as revealed FROM winners WHERE event_id = ? AND revealed = 1
+  `).get(eventId);
+
   db.prepare(`UPDATE events SET status = 'completed', closed_at = unixepoch() WHERE id = ?`).run(eventId);
+
+  logActivity(eventId, ActivityType.EVENT_FINISHED, {
+    details: {
+      eventName: event.name,
+      totalParticipants: stats.claimed,
+      winnersRevealed: winners.revealed,
+      duration: Math.floor(Date.now() / 1000) - event.created_at
+    }
+  });
+
   return getEventById(eventId);
 }
 
@@ -185,6 +247,28 @@ export function revealNumber(eventId, number) {
       WHERE event_id = ? AND number = ?
     `).run(claim?.twitch_id || null, claim?.twitch_name || null, eventId, number);
 
+    // Compter les gagnants révélés
+    const progress = db.prepare(`
+      SELECT 
+        COUNT(*) as total,
+        SUM(CASE WHEN revealed = 1 THEN 1 ELSE 0 END) as revealed
+      FROM winners WHERE event_id = ?
+    `).get(eventId);
+
+    // Logger l'activité avec détails enrichis
+    logActivity(eventId, ActivityType.WINNER_REVEALED, {
+      twitchId: claim?.twitch_id,
+      twitchName: claim?.twitch_name,
+      number,
+      details: {
+        eventName: event.name,
+        drawOrder: winner.draw_order,
+        hasClaim: !!claim,
+        winnersRevealed: progress.revealed,
+        winnersTotal: progress.total
+      }
+    });
+
     return {
       number,
       isWinner: true,
@@ -194,6 +278,17 @@ export function revealNumber(eventId, number) {
       drawOrder: winner.draw_order
     };
   } else {
+    // Logger l'activité avec détails enrichis
+    // NOTE: Désactivé car trop de logs pour les cases non gagnantes
+    // logActivity(eventId, ActivityType.CELL_REVEALED, {
+    //   number,
+    //   details: {
+    //     eventName: event.name,
+    //     hasClaim: !!claim,
+    //     twitchName: claim?.twitch_name || null
+    //   }
+    // });
+
     return {
       number,
       isWinner: false,

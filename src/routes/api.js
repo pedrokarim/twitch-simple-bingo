@@ -3,6 +3,7 @@ import * as eventsService from '../services/events.js';
 import * as claimsService from '../services/claims.js';
 import * as twitchService from '../services/twitch.js';
 import * as eventsubService from '../services/eventsub-ws.js';
+import * as activityService from '../services/activity.js';
 
 const router = Router();
 
@@ -210,6 +211,13 @@ router.post('/admin/events/:eventId/claims/regenerate', requireAuth, (req, res) 
     }
 
     const result = claimsService.regenerateClaimToken(event.id, twitchId);
+
+    // Notifier via WebSocket
+    if (req.app.locals.broadcast) {
+      const grid = claimsService.getEventGrid(event.id);
+      req.app.locals.broadcast(event.id, { type: 'grid_update', data: grid });
+    }
+
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -366,7 +374,7 @@ router.delete('/admin/events/:eventId/winners/:number', requireAuth, (req, res) 
     }
 
     const removed = eventsService.removeWinner(event.id, parseInt(req.params.number));
-    
+
     if (req.app.locals.broadcast) {
       const grid = claimsService.getEventGrid(event.id);
       req.app.locals.broadcast(event.id, { type: 'grid_update', data: grid });
@@ -375,6 +383,62 @@ router.delete('/admin/events/:eventId/winners/:number', requireAuth, (req, res) 
     res.json({ success: removed });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+/**
+ * Récupère les activités d'un événement
+ */
+router.get('/admin/events/:eventId/activities', requireAuth, (req, res) => {
+  try {
+    const event = eventsService.getEventById(parseInt(req.params.eventId));
+    if (!event || event.streamer_id !== req.streamer.id) {
+      return res.status(404).json({ error: 'Événement introuvable' });
+    }
+
+    const limit = parseInt(req.query.limit) || 100;
+    const activities = activityService.getEventActivities(event.id, limit);
+
+    // Formater les activités
+    const formatted = activities.map(a => activityService.formatActivity(a));
+
+    res.json(formatted);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Récupère les activités récentes du streamer (tous événements)
+ */
+router.get('/admin/activities', requireAuth, (req, res) => {
+  try {
+    const limit = parseInt(req.query.limit) || 50;
+    const activities = activityService.getRecentActivities(req.streamer.id, limit);
+
+    // Formater les activités
+    const formatted = activities.map(a => activityService.formatActivity(a));
+
+    res.json(formatted);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Récupère tous les claims d'un événement (pour l'historique)
+ */
+router.get('/admin/events/:eventId/all-claims', requireAuth, (req, res) => {
+  try {
+    const event = eventsService.getEventById(parseInt(req.params.eventId));
+    if (!event || event.streamer_id !== req.streamer.id) {
+      return res.status(404).json({ error: 'Événement introuvable' });
+    }
+
+    const claims = claimsService.getEventClaims(event.id);
+    res.json(claims);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -466,11 +530,11 @@ router.post('/admin/events/:eventId/simulate-reward', requireAuth, (req, res) =>
 router.get('/admin/rewards', requireAuth, async (req, res) => {
   try {
     const streamer = req.streamer;
-    
+
     // Vérifier si le token est expiré
     const now = Math.floor(Date.now() / 1000);
     let accessToken = streamer.access_token;
-    
+
     if (streamer.token_expires_at && now >= streamer.token_expires_at - 60) {
       // Rafraîchir le token
       const tokens = await twitchService.refreshAccessToken(streamer.refresh_token);
@@ -483,7 +547,7 @@ router.get('/admin/rewards', requireAuth, async (req, res) => {
     }
 
     const rewards = await twitchService.getChannelRewards(accessToken, streamer.twitch_id);
-    
+
     res.json({
       rewards: rewards.map(r => ({
         id: r.id,
@@ -499,15 +563,15 @@ router.get('/admin/rewards', requireAuth, async (req, res) => {
     });
   } catch (err) {
     console.error('Erreur récupération récompenses:', err);
-    
+
     // Si l'utilisateur n'est pas Affiliate, retourner un code spécial
     if (err.message === 'NOT_AFFILIATE') {
-      return res.status(403).json({ 
+      return res.status(403).json({
         error: 'NOT_AFFILIATE',
         message: 'Tu dois être Twitch Affiliate ou Partner pour utiliser les récompenses de points de chaîne.'
       });
     }
-    
+
     res.status(500).json({ error: err.message });
   }
 });
@@ -518,23 +582,23 @@ router.get('/admin/rewards', requireAuth, async (req, res) => {
 router.post('/admin/rewards/link', requireAuth, async (req, res) => {
   try {
     const { rewardId } = req.body;
-    
+
     if (!rewardId) {
       return res.status(400).json({ error: 'rewardId requis' });
     }
 
     const streamer = req.streamer;
-    
+
     // Sauvegarder le reward_id
     twitchService.setBingoRewardId(streamer.id, rewardId);
-    
+
     // Si on a un session_id EventSub, créer/mettre à jour la subscription
     if (streamer.eventsub_session_id) {
       try {
         // Vérifier si le token est expiré
         const now = Math.floor(Date.now() / 1000);
         let accessToken = streamer.access_token;
-        
+
         if (streamer.token_expires_at && now >= streamer.token_expires_at - 60) {
           const tokens = await twitchService.refreshAccessToken(streamer.refresh_token);
           const expiresAt = Math.floor(Date.now() / 1000) + tokens.expires_in;
