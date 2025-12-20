@@ -4,9 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard — Twitch Simple Bingo</title>
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/assets/css/styles.css">
+  <link rel="stylesheet" href="/assets/css/dialog.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="/assets/js/dialog.js"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
   <style>
     .dashboard-layout {
@@ -96,6 +100,12 @@
       100% { transform: scale(1); }
     }
     
+    /* Style pour les cases en animation */
+    .bingo-cell.animate__animated {
+      z-index: 100 !important;
+      pointer-events: none !important;
+    }
+    
     .winners-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .winner-badge {
       display: inline-flex;
@@ -125,7 +135,7 @@
     .history-status.drawing { background: rgba(255,184,0,0.2); color: var(--warning); }
     .history-status.completed { background: rgba(145,71,255,0.2); color: var(--accent-primary); }
     
-    .tabs { display: flex; gap: 8px; padding: 0 24px; }
+    .tabs { display: flex; gap: 8px; padding: 0 24px; margin-top: 16px; border-bottom: 1px solid var(--border); }
     .tab-btn {
       padding: 12px 24px;
       background: var(--bg-tertiary);
@@ -572,12 +582,45 @@
 
     async function revealCell(number) {
       try {
+        // Trouver la case dans le DOM AVANT l'appel API
+        const cellElement = document.querySelector(`.bingo-cell[data-number="${number}"]`);
+        
+        // Capturer la position pour les confettis
+        let confettiX = 0.5, confettiY = 0.5;
+        if (cellElement) {
+          const rect = cellElement.getBoundingClientRect();
+          confettiX = (rect.left + rect.width / 2) / window.innerWidth;
+          confettiY = (rect.top + rect.height / 2) / window.innerHeight;
+        }
+        
+        // Appel API
         const response = await fetch(`/api/admin/events/${activeEvent.id}/reveal/${number}`, { method: 'POST' });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
         
-        // Afficher le popup de résultat
-        showRevealPopup(result);
+        // Animation sur la case
+        if (cellElement) {
+          cellElement.style.setProperty('--animate-duration', '0.8s');
+          cellElement.classList.add('animate__animated');
+          
+          if (result.isWinner) {
+            cellElement.classList.add('animate__tada');
+            
+            // Confettis
+            confetti({
+              particleCount: 100,
+              spread: 70,
+              origin: { x: confettiX, y: confettiY },
+              colors: ['#9147FF', '#00F593', '#FFD700', '#FF6B6B', '#4ECDC4'],
+              zIndex: 9999
+            });
+          } else {
+            cellElement.classList.add('animate__shakeX');
+          }
+        }
+        
+        // Attendre l'animation
+        await new Promise(resolve => setTimeout(resolve, 1000));
         
         await loadGrid();
         await refreshEvent();
@@ -662,7 +705,7 @@
 
     // Actions API
     async function stopClaims() {
-      if (!confirm('Fermer les participations ?')) return;
+      if (!await Dialog.confirm('Fermer les participations ?', '🛑')) return;
       try {
         const r = await fetch(`/api/admin/events/${activeEvent.id}/stop-claims`, { method: 'POST' });
         if (!r.ok) throw new Error((await r.json()).error);
@@ -683,7 +726,7 @@
     }
 
     async function reopenClaims() {
-      if (!confirm('Rouvrir ?')) return;
+      if (!await Dialog.confirm('Rouvrir les participations ?', '↩️')) return;
       try {
         const r = await fetch(`/api/admin/events/${activeEvent.id}/reopen`, { method: 'POST' });
         if (!r.ok) throw new Error((await r.json()).error);
@@ -710,7 +753,7 @@
     }
 
     async function finishEvent() {
-      if (!confirm('Terminer ?')) return;
+      if (!await Dialog.confirm('Terminer l\'événement ?', '✅')) return;
       try {
         const r = await fetch(`/api/admin/events/${activeEvent.id}/finish`, { method: 'POST' });
         if (!r.ok) throw new Error((await r.json()).error);
@@ -830,7 +873,7 @@
     }
 
     async function linkReward(rewardId) {
-      if (!confirm('Lier cette récompense au bingo ?')) return;
+      if (!await Dialog.confirm('Lier cette récompense au bingo ?', '🔗')) return;
       
       try {
         const response = await fetch('/api/admin/rewards/link', {
@@ -973,7 +1016,7 @@
     }
 
     async function regenerateClaimLink(twitchId, twitchName) {
-      if (!confirm(`Régénérer le lien de claim pour ${twitchName} ?`)) return;
+      if (!await Dialog.confirm(`Régénérer le lien de claim pour <strong>${twitchName}</strong> ?`, '🔄')) return;
       
       try {
         const response = await fetch(`/api/admin/events/${activeEvent.id}/claims/regenerate`, {
@@ -1064,13 +1107,22 @@
           </div>
         `;
         document.getElementById('history-modal').classList.add('active');
-      } catch (err) { alert('Erreur'); }
+      } catch (err) { Dialog.error('Une erreur est survenue'); }
     }
 
     function hideHistoryModal() { document.getElementById('history-modal').classList.remove('active'); }
     function showCreateModal() { document.getElementById('create-modal').classList.add('active'); }
     function hideCreateModal() { document.getElementById('create-modal').classList.remove('active'); }
-    function copyGridUrl() { navigator.clipboard.writeText(`${window.location.origin}/event/${activeEvent.id}`); alert('Copié !'); }
+    function copyGridUrl() { 
+      navigator.clipboard.writeText(`${window.location.origin}/event/${activeEvent.id}`);
+      Toastify({
+        text: '✅ Lien copié !',
+        duration: 2000,
+        gravity: 'top',
+        position: 'right',
+        style: { background: 'var(--success)', borderRadius: '12px', padding: '12px 20px' }
+      }).showToast();
+    }
 
     function connectWebSocket() {
       if (!activeEvent) return;

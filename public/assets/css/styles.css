@@ -568,6 +568,17 @@ body::before {
   background-clip: text;
 }
 
+#bingo-word {
+  display: inline-block;
+  transition: transform 0.3s ease, filter 0.3s ease;
+  cursor: pointer;
+}
+
+#bingo-word:hover {
+  transform: scale(1.15);
+  filter: brightness(1.2);
+}
+
 .hero-subtitle {
   font-size: 1.25rem;
   color: var(--text-secondary);
