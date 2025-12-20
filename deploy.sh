@@ -28,21 +28,26 @@ show_help() {
     echo "  help      - Afficher cette aide"
 }
 
-# Vérifier que docker-compose est installé
-check_docker_compose() {
-    if ! command -v docker-compose &> /dev/null; then
-        echo -e "${RED}Erreur: docker-compose n'est pas installé${NC}"
+# Détecter la commande docker compose disponible
+detect_docker_compose() {
+    if command -v docker-compose &> /dev/null && docker-compose version &> /dev/null; then
+        DOCKER_COMPOSE_CMD="docker-compose"
+    elif command -v docker &> /dev/null && docker compose version &> /dev/null 2>/dev/null; then
+        DOCKER_COMPOSE_CMD="docker compose"
+    else
+        echo -e "${RED}Erreur: docker-compose ou docker compose n'est pas installé${NC}"
         exit 1
     fi
+    echo -e "${GREEN}Utilisation de: $DOCKER_COMPOSE_CMD${NC}"
 }
 
 # Démarrer
 start() {
     echo -e "${GREEN}Démarrage des conteneurs...${NC}"
-    docker-compose -f $COMPOSE_FILE up -d
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE up -d
     if [ $? -eq 0 ]; then
         echo -e "${GREEN}✓ Conteneurs démarrés avec succès${NC}"
-        docker-compose -f $COMPOSE_FILE ps
+        $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE ps
     else
         echo -e "${RED}✗ Erreur lors du démarrage${NC}"
         exit 1
@@ -52,7 +57,7 @@ start() {
 # Arrêter
 stop() {
     echo -e "${YELLOW}Arrêt des conteneurs...${NC}"
-    docker-compose -f $COMPOSE_FILE down
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE down
     if [ $? -eq 0 ]; then
         echo -e "${GREEN}✓ Conteneurs arrêtés${NC}"
     else
@@ -64,10 +69,10 @@ stop() {
 # Redémarrer
 restart() {
     echo -e "${YELLOW}Redémarrage des conteneurs...${NC}"
-    docker-compose -f $COMPOSE_FILE restart
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE restart
     if [ $? -eq 0 ]; then
         echo -e "${GREEN}✓ Conteneurs redémarrés${NC}"
-        docker-compose -f $COMPOSE_FILE ps
+        $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE ps
     else
         echo -e "${RED}✗ Erreur lors du redémarrage${NC}"
         exit 1
@@ -77,22 +82,22 @@ restart() {
 # Logs
 logs() {
     echo -e "${GREEN}Affichage des logs (Ctrl+C pour quitter)...${NC}"
-    docker-compose -f $COMPOSE_FILE logs -f $SERVICE_NAME
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE logs -f $SERVICE_NAME
 }
 
 # Statut
 status() {
     echo -e "${GREEN}Statut des conteneurs:${NC}"
-    docker-compose -f $COMPOSE_FILE ps
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE ps
     echo ""
     echo -e "${GREEN}Utilisation des ressources:${NC}"
-    docker stats --no-stream $(docker-compose -f $COMPOSE_FILE ps -q)
+    docker stats --no-stream $($DOCKER_COMPOSE_CMD -f $COMPOSE_FILE ps -q)
 }
 
 # Construire
 build() {
     echo -e "${GREEN}Construction des images...${NC}"
-    docker-compose -f $COMPOSE_FILE build --no-cache
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE build --no-cache
     if [ $? -eq 0 ]; then
         echo -e "${GREEN}✓ Images construites avec succès${NC}"
     else
@@ -105,14 +110,14 @@ build() {
 update() {
     echo -e "${GREEN}Mise à jour de l'application...${NC}"
     echo -e "${YELLOW}1. Arrêt des conteneurs...${NC}"
-    docker-compose -f $COMPOSE_FILE down
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE down
     echo -e "${YELLOW}2. Construction des nouvelles images...${NC}"
-    docker-compose -f $COMPOSE_FILE build
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE build
     echo -e "${YELLOW}3. Démarrage des conteneurs...${NC}"
-    docker-compose -f $COMPOSE_FILE up -d
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE up -d
     if [ $? -eq 0 ]; then
         echo -e "${GREEN}✓ Mise à jour terminée avec succès${NC}"
-        docker-compose -f $COMPOSE_FILE ps
+        $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE ps
     else
         echo -e "${RED}✗ Erreur lors de la mise à jour${NC}"
         exit 1
@@ -122,11 +127,11 @@ update() {
 # Shell
 shell() {
     echo -e "${GREEN}Ouverture d'un shell dans le conteneur...${NC}"
-    docker-compose -f $COMPOSE_FILE exec $SERVICE_NAME sh
+    $DOCKER_COMPOSE_CMD -f $COMPOSE_FILE exec $SERVICE_NAME sh
 }
 
 # Script principal
-check_docker_compose
+detect_docker_compose
 
 case "${1:-help}" in
     start)
