@@ -942,6 +942,63 @@ body::before {
    ============================================ */
 
 @media (max-width: 768px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .header {
+    padding: 12px 0;
+  }
+
+  .header-content {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .logo {
+    gap: 8px;
+  }
+
+  .logo-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+
+  .logo-text {
+    font-size: 1.2rem;
+  }
+
+  .nav {
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .nav .btn {
+    padding: 8px 12px;
+    font-size: 0.85rem;
+  }
+
+  .nav .btn-sm {
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+
+  .user-info {
+    gap: 8px;
+    padding: 6px 10px;
+  }
+
+  .user-avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .user-name {
+    font-size: 0.85rem;
+  }
+
   .hero-title {
     font-size: 2.5rem;
   }
@@ -949,6 +1006,30 @@ body::before {
   .hero-subtitle {
     font-size: 1.1rem;
     padding: 0 16px;
+  }
+
+  #how-it-works {
+    padding: 40px 0 !important;
+  }
+
+  #how-it-works .card {
+    max-width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    padding: 20px !important;
+  }
+
+  #how-it-works [style*="display: flex"] {
+    flex-direction: column !important;
+    gap: 12px !important;
+    align-items: center !important;
+    text-align: center !important;
+  }
+
+  #how-it-works [style*="width: 48px"] {
+    width: 40px !important;
+    height: 40px !important;
+    font-size: 0.9rem !important;
   }
   
   .bingo-cell {
@@ -1004,8 +1085,82 @@ body::before {
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 12px;
+  }
+
+  .header {
+    padding: 10px 0;
+  }
+
+  .header-content {
+    gap: 8px;
+  }
+
+  .logo-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 18px;
+  }
+
+  .logo-text {
+    font-size: 1.1rem;
+  }
+
+  .nav {
+    gap: 6px;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .nav .btn {
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+
+  .nav .btn-sm {
+    padding: 5px 8px;
+    font-size: 0.75rem;
+  }
+
+  .user-info {
+    gap: 6px;
+    padding: 5px 8px;
+  }
+
+  .user-name {
+    display: none; /* Cache le nom sur très petits écrans */
+  }
+
+  .user-avatar {
+    width: 24px;
+    height: 24px;
+  }
+
   .hero-title {
     font-size: 2rem;
+  }
+
+  #how-it-works {
+    padding: 32px 0 !important;
+  }
+
+  #how-it-works .card {
+    padding: 16px !important;
+  }
+
+  #how-it-works [style*="width: 48px"] {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 0.85rem !important;
+  }
+
+  #how-it-works h3 {
+    font-size: 1rem !important;
+  }
+
+  #how-it-works p {
+    font-size: 0.9rem !important;
   }
 
   .thanks-section {

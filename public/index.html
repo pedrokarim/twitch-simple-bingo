@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Twitch Simple Bingo</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
 </head>
 <body>
   <div class="page">
     <header class="header">
-      <div class="container header-content">
-        <a href="/" class="logo">
-          <div class="logo-icon">🎲</div>
-          <div class="logo-text">Simple<span>Bingo</span></div>
+      <div class="container header-content flex flex-wrap items-center justify-between gap-3 md:gap-6">
+        <a href="/" class="logo flex items-center gap-2 md:gap-3">
+          <div class="logo-icon w-8 h-8 md:w-11 md:h-11 text-lg md:text-2xl">🎲</div>
+          <div class="logo-text text-lg md:text-2xl">Simple<span>Bingo</span></div>
         </a>
-        <nav class="nav" id="nav">
+        <nav class="nav flex items-center gap-2 md:gap-4 flex-wrap justify-end" id="nav">
           <!-- Rempli dynamiquement -->
         </nav>
       </div>
@@ -41,36 +42,36 @@
       </section>
 
       <section id="how-it-works" style="padding: 60px 0;">
-        <div class="card" style="max-width: 800px; margin: 0 auto;">
+        <div class="card" style="max-width: 800px; margin-left: auto; margin-right: auto; width: 100%;">
           <h2 class="card-title mb-6">Comment ça marche ?</h2>
           
           <div style="display: grid; gap: 24px;">
-            <div style="display: flex; gap: 16px; align-items: flex-start;">
-              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">1</div>
+            <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
+              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;" class="w-10 h-10 md:w-12 md:h-12">1</div>
               <div>
                 <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Crée un événement</h3>
                 <p class="text-muted">Configure ta grille (1-25, 1-50...), la durée pour confirmer, et lance l'événement.</p>
               </div>
             </div>
             
-            <div style="display: flex; gap: 16px; align-items: flex-start;">
-              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">2</div>
+            <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
+              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;" class="w-10 h-10 md:w-12 md:h-12">2</div>
               <div>
                 <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Les viewers utilisent leurs points</h3>
                 <p class="text-muted">Via une récompense de points de chaîne, ils reçoivent un numéro aléatoire et un lien pour confirmer.</p>
               </div>
             </div>
             
-            <div style="display: flex; gap: 16px; align-items: flex-start;">
-              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">3</div>
+            <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
+              <div style="width: 48px; height: 48px; background: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;" class="w-10 h-10 md:w-12 md:h-12">3</div>
               <div>
                 <h3 style="font-size: 1.1rem; margin-bottom: 4px;">La grille se remplit en direct</h3>
                 <p class="text-muted">Affiche la grille en overlay ou browser source : tout le monde voit les numéros pris en temps réel.</p>
               </div>
             </div>
             
-            <div style="display: flex; gap: 16px; align-items: flex-start;">
-              <div style="width: 48px; height: 48px; background: var(--success); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--bg-primary); flex-shrink: 0;">4</div>
+            <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
+              <div style="width: 48px; height: 48px; background: var(--success); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--bg-primary); flex-shrink: 0;" class="w-10 h-10 md:w-12 md:h-12">4</div>
               <div>
                 <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Tire le gagnant !</h3>
                 <p class="text-muted">Ferme l'événement et lance le tirage. Le numéro gagnant s'affiche avec effet de reveal.</p>
@@ -80,23 +81,23 @@
         </div>
       </section>
 
-      <section id="thanks" class="thanks-section">
-        <div class="card thanks-card">
+      <section id="thanks" class="thanks-section py-10 md:py-16">
+        <div class="card thanks-card max-w-lg mx-auto px-4 md:px-6">
           <div class="thanks-gradient-bar"></div>
           
-          <div class="thanks-content">
+          <div class="thanks-content flex flex-col items-center gap-4 md:gap-5">
             <div class="thanks-avatar-wrapper">
               <img src="/assets/e566127d-9f34-42af-a0cc-f8b0784c85ec-profile_image-70x70.png" 
                    alt="jpp_nas" 
-                   class="thanks-avatar">
+                   class="thanks-avatar w-14 h-14 md:w-20 md:h-20">
               <div class="thanks-avatar-ring"></div>
             </div>
             
-            <div class="thanks-text">
-              <h3 class="thanks-title">
+            <div class="thanks-text text-center">
+              <h3 class="thanks-title text-lg md:text-xl">
                 Un grand merci à <span class="thanks-name">jpp_nas</span>
               </h3>
-              <p class="text-muted thanks-description">
+              <p class="text-muted thanks-description text-sm md:text-base mt-2 px-2">
                 Ce projet n'existerait pas sans l'inspiration et le soutien de ce streamer. 
                 Merci pour tout ! 💜
               </p>
@@ -105,7 +106,7 @@
             <a href="https://www.twitch.tv/jpp_nas" 
                target="_blank" 
                rel="noopener noreferrer"
-               class="btn btn-secondary thanks-button">
+               class="btn btn-secondary thanks-button w-full max-w-xs">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/>
               </svg>
@@ -138,12 +139,12 @@
             ? `<img src="${user.profileImageUrl}" alt="${user.displayName}" class="user-avatar-img">`
             : `<div class="user-avatar-fallback">${user.displayName.charAt(0).toUpperCase()}</div>`;
           nav.innerHTML = `
-            <a href="/dashboard" class="btn btn-secondary">Dashboard</a>
-            <div class="user-info">
-              <div class="user-avatar">${avatarHtml}</div>
-              <span class="user-name">${user.displayName}</span>
+            <a href="/dashboard" class="btn btn-secondary text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">Dashboard</a>
+            <div class="user-info flex items-center gap-2 md:gap-3 px-2 md:px-4 py-1 md:py-2">
+              <div class="user-avatar w-6 h-6 md:w-8 md:h-8">${avatarHtml}</div>
+              <span class="user-name text-xs md:text-sm">${user.displayName}</span>
             </div>
-            <a href="/auth/logout" class="btn btn-secondary btn-sm">Déconnexion</a>
+            <a href="/auth/logout" class="btn btn-secondary btn-sm text-xs md:text-sm px-2 md:px-3 py-1 md:py-1.5">Déconnexion</a>
           `;
           
           // Mettre à jour le hero
@@ -158,11 +159,12 @@
         } else {
           // Non connecté
           nav.innerHTML = `
-            <a href="/auth/login" class="btn btn-primary">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <a href="/auth/login" class="btn btn-primary text-xs md:text-sm px-3 md:px-4 py-1.5 md:py-2">
+              <svg class="w-4 h-4 md:w-5 md:h-5" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/>
               </svg>
-              Connexion Twitch
+              <span class="hidden sm:inline">Connexion Twitch</span>
+              <span class="sm:hidden">Connexion</span>
             </a>
           `;
         }
