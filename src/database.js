@@ -3,7 +3,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dbPath = path.join(__dirname, '..', 'bingo.db');
+// Utiliser un chemin configurable via DB_PATH ou par défaut à la racine
+const dbDir = process.env.DB_PATH || path.join(__dirname, '..');
+const dbPath = path.join(dbDir, 'bingo.db');
 
 export const db = new Database(dbPath);
 
