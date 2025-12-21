@@ -4,8 +4,140 @@ import db from '../database.js';
 const TWITCH_AUTH_URL = 'https://id.twitch.tv/oauth2';
 const TWITCH_API_URL = 'https://api.twitch.tv/helix';
 
+// ============================================
+// TYPES - Basés sur la documentation Twitch API
+// https://dev.twitch.tv/docs/api/reference/
+// ============================================
+
+/**
+ * @typedef {Object} TwitchOAuthTokens
+ * @property {string} access_token - Token d'accès pour les requêtes API
+ * @property {string} refresh_token - Token pour rafraîchir l'access_token
+ * @property {number} expires_in - Durée de validité en secondes (environ 4h)
+ * @property {string[]} scope - Liste des scopes accordés
+ * @property {string} token_type - Toujours "bearer"
+ * 
+ * @see https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#authorization-code-grant-flow
+ */
+
+/**
+ * @typedef {Object} TwitchUser
+ * @property {string} id - ID Twitch de l'utilisateur
+ * @property {string} login - Nom d'utilisateur en minuscules
+ * @property {string} display_name - Nom d'affichage avec casse
+ * @property {string} type - Type de compte: "" | "admin" | "global_mod" | "staff"
+ * @property {string} broadcaster_type - "" | "affiliate" | "partner"
+ * @property {string} description - Bio du profil
+ * @property {string} profile_image_url - URL de l'avatar
+ * @property {string} offline_image_url - URL de l'image hors-ligne
+ * @property {number} view_count - Nombre total de vues (deprecated)
+ * @property {string} email - Email (si scope user:read:email)
+ * @property {string} created_at - Date de création au format RFC3339
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#get-users
+ */
+
+/**
+ * @typedef {Object} TwitchCustomReward
+ * @property {string} id - ID unique de la récompense
+ * @property {string} broadcaster_id - ID du broadcaster
+ * @property {string} broadcaster_login - Login du broadcaster
+ * @property {string} broadcaster_name - Display name du broadcaster
+ * @property {string} title - Titre de la récompense
+ * @property {string} prompt - Description/instructions pour l'utilisateur
+ * @property {number} cost - Coût en points de chaîne
+ * @property {Object} image - Images personnalisées (null si défaut)
+ * @property {string} image.url_1x - Image 28x28
+ * @property {string} image.url_2x - Image 56x56
+ * @property {string} image.url_4x - Image 112x112
+ * @property {Object} default_image - Images par défaut
+ * @property {string} default_image.url_1x
+ * @property {string} default_image.url_2x
+ * @property {string} default_image.url_4x
+ * @property {string} background_color - Couleur de fond en hex (#RRGGBB)
+ * @property {boolean} is_enabled - Si la récompense est activée
+ * @property {boolean} is_user_input_required - Si l'utilisateur doit entrer du texte
+ * @property {Object} max_per_stream_setting
+ * @property {boolean} max_per_stream_setting.is_enabled
+ * @property {number} max_per_stream_setting.max_per_stream
+ * @property {Object} max_per_user_per_stream_setting
+ * @property {boolean} max_per_user_per_stream_setting.is_enabled
+ * @property {number} max_per_user_per_stream_setting.max_per_user_per_stream
+ * @property {Object} global_cooldown_setting
+ * @property {boolean} global_cooldown_setting.is_enabled
+ * @property {number} global_cooldown_setting.global_cooldown_seconds
+ * @property {boolean} is_paused - Si la récompense est en pause
+ * @property {boolean} is_in_stock - Si la récompense est disponible
+ * @property {boolean} should_redemptions_skip_request_queue - Auto-fulfill
+ * @property {number|null} redemptions_redeemed_current_stream - Redemptions ce stream
+ * @property {string|null} cooldown_expires_at - Fin du cooldown (RFC3339)
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#get-custom-reward
+ */
+
+/**
+ * @typedef {Object} TwitchRedemption
+ * @property {string} id - ID unique de la rédemption
+ * @property {string} broadcaster_id
+ * @property {string} broadcaster_login
+ * @property {string} broadcaster_name
+ * @property {string} user_id - ID de l'utilisateur qui a racheté
+ * @property {string} user_login
+ * @property {string} user_name
+ * @property {string} user_input - Texte entré par l'utilisateur (si requis)
+ * @property {string} status - "CANCELED" | "FULFILLED" | "UNFULFILLED"
+ * @property {string} redeemed_at - Date de rédemption (RFC3339)
+ * @property {Object} reward - Infos sur la récompense
+ * @property {string} reward.id
+ * @property {string} reward.title
+ * @property {number} reward.cost
+ * @property {string} reward.prompt
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#get-custom-reward-redemption
+ */
+
+/**
+ * @typedef {Object} TwitchEventSubSubscription
+ * @property {string} id - ID de la subscription
+ * @property {string} type - Type d'événement (ex: "channel.channel_points_custom_reward_redemption.add")
+ * @property {string} version - Version de l'API
+ * @property {string} status - "enabled" | "webhook_callback_verification_pending" | etc.
+ * @property {Object} condition - Conditions de déclenchement
+ * @property {string} condition.broadcaster_user_id
+ * @property {string} [condition.reward_id] - Optionnel, pour filtrer par récompense
+ * @property {Object} transport
+ * @property {string} transport.method - "webhook" | "websocket"
+ * @property {string} [transport.session_id] - Pour WebSocket
+ * @property {string} created_at - Date de création (RFC3339)
+ * @property {number} cost - Coût en quota (0 pour WebSocket)
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#create-eventsub-subscription
+ */
+
+/**
+ * @typedef {Object} Streamer
+ * @property {number} id - ID interne (SQLite)
+ * @property {string} twitch_id - ID Twitch
+ * @property {string} twitch_login - Login Twitch
+ * @property {string} twitch_display_name - Nom d'affichage
+ * @property {string|null} profile_image_url - URL de l'avatar
+ * @property {string} access_token - Token d'accès OAuth
+ * @property {string} refresh_token - Token de rafraîchissement
+ * @property {number} token_expires_at - Timestamp d'expiration
+ * @property {string|null} bingo_reward_id - ID de la récompense liée au bingo
+ * @property {string|null} eventsub_session_id - ID de session EventSub WebSocket
+ * @property {number} created_at - Timestamp de création
+ * @property {number} updated_at - Timestamp de mise à jour
+ */
+
+// ============================================
+// FONCTIONS OAUTH
+// ============================================
+
 /**
  * Génère l'URL d'autorisation OAuth Twitch
+ * @param {string} state - État anti-CSRF
+ * @returns {string} URL complète pour rediriger l'utilisateur
  */
 export function getAuthUrl(state) {
   const params = new URLSearchParams({
@@ -20,6 +152,12 @@ export function getAuthUrl(state) {
 
 /**
  * Échange le code d'autorisation contre des tokens
+ * 
+ * @param {string} code - Code d'autorisation reçu du callback
+ * @returns {Promise<TwitchOAuthTokens>} Tokens OAuth
+ * @throws {Error} Si l'échange échoue
+ * 
+ * @see https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#authorization-code-grant-flow
  */
 export async function exchangeCode(code) {
   const response = await fetch(`${TWITCH_AUTH_URL}/token`, {
@@ -43,6 +181,12 @@ export async function exchangeCode(code) {
 
 /**
  * Rafraîchit les tokens d'accès
+ * 
+ * @param {string} refreshToken - Token de rafraîchissement
+ * @returns {Promise<TwitchOAuthTokens>} Nouveaux tokens OAuth
+ * @throws {Error} Si le rafraîchissement échoue
+ * 
+ * @see https://dev.twitch.tv/docs/authentication/refresh-tokens/
  */
 export async function refreshAccessToken(refreshToken) {
   const response = await fetch(`${TWITCH_AUTH_URL}/token`, {
@@ -63,8 +207,18 @@ export async function refreshAccessToken(refreshToken) {
   return response.json();
 }
 
+// ============================================
+// FONCTIONS API HELIX
+// ============================================
+
 /**
  * Récupère les informations de l'utilisateur authentifié
+ * 
+ * @param {string} accessToken - Token d'accès OAuth
+ * @returns {Promise<TwitchUser>} Informations de l'utilisateur
+ * @throws {Error} Si la requête échoue
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#get-users
  */
 export async function getUserInfo(accessToken) {
   const response = await fetch(`${TWITCH_API_URL}/users`, {
@@ -83,74 +237,22 @@ export async function getUserInfo(accessToken) {
 }
 
 /**
- * Crée ou met à jour un streamer en base
- */
-export function upsertStreamer(twitchUser, tokens) {
-  const stmt = db.prepare(`
-    INSERT INTO streamers (twitch_id, twitch_login, twitch_display_name, profile_image_url, access_token, refresh_token, token_expires_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, unixepoch())
-    ON CONFLICT(twitch_id) DO UPDATE SET
-      twitch_login = excluded.twitch_login,
-      twitch_display_name = excluded.twitch_display_name,
-      profile_image_url = excluded.profile_image_url,
-      access_token = excluded.access_token,
-      refresh_token = excluded.refresh_token,
-      token_expires_at = excluded.token_expires_at,
-      updated_at = unixepoch()
-  `);
-
-  const expiresAt = Math.floor(Date.now() / 1000) + tokens.expires_in;
-  stmt.run(
-    twitchUser.id,
-    twitchUser.login,
-    twitchUser.display_name,
-    twitchUser.profile_image_url || null,
-    tokens.access_token,
-    tokens.refresh_token,
-    expiresAt
-  );
-
-  return db.prepare('SELECT * FROM streamers WHERE twitch_id = ?').get(twitchUser.id);
-}
-
-/**
- * Récupère un streamer par son ID interne
- */
-export function getStreamerById(id) {
-  return db.prepare('SELECT * FROM streamers WHERE id = ?').get(id);
-}
-
-/**
- * Récupère un streamer par son twitch_id
- */
-export function getStreamerByTwitchId(twitchId) {
-  return db.prepare('SELECT * FROM streamers WHERE twitch_id = ?').get(twitchId);
-}
-
-/**
- * Met à jour le reward_id lié au bingo pour un streamer
- */
-export function setBingoRewardId(streamerId, rewardId) {
-  db.prepare(`
-    UPDATE streamers SET bingo_reward_id = ?, updated_at = unixepoch() WHERE id = ?
-  `).run(rewardId, streamerId);
-}
-
-/**
- * Met à jour le session_id EventSub pour un streamer
- */
-export function setEventSubSessionId(streamerId, sessionId) {
-  db.prepare(`
-    UPDATE streamers SET eventsub_session_id = ?, updated_at = unixepoch() WHERE id = ?
-  `).run(sessionId, streamerId);
-}
-
-/**
  * Récupère les récompenses de points de chaîne d'un streamer
+ * 
+ * Note: Ne PAS utiliser only_manageable_rewards=true car cela ne retourne
+ * que les récompenses créées par cette application, pas celles créées manuellement
+ * via le dashboard Twitch par le streamer.
+ * 
+ * @param {string} accessToken - Token d'accès OAuth
+ * @param {string} broadcasterId - ID Twitch du broadcaster
+ * @returns {Promise<TwitchCustomReward[]>} Liste des récompenses personnalisées
+ * @throws {Error} "NOT_AFFILIATE" si le streamer n'est pas Affiliate/Partner
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#get-custom-reward
  */
 export async function getChannelRewards(accessToken, broadcasterId) {
   const response = await fetch(
-    `${TWITCH_API_URL}/channel_points/custom_rewards?broadcaster_id=${broadcasterId}&only_manageable_rewards=true`,
+    `${TWITCH_API_URL}/channel_points/custom_rewards?broadcaster_id=${broadcasterId}`,
     {
       headers: {
         'Authorization': `Bearer ${accessToken}`,
@@ -182,6 +284,15 @@ export async function getChannelRewards(accessToken, broadcasterId) {
 
 /**
  * Crée une subscription EventSub via WebSocket
+ * 
+ * @param {string} accessToken - Token d'accès OAuth
+ * @param {string} sessionId - ID de session WebSocket EventSub
+ * @param {string} broadcasterId - ID Twitch du broadcaster
+ * @returns {Promise<{data: TwitchEventSubSubscription[], total: number, total_cost: number, max_total_cost: number}>}
+ * @throws {Error} Si la création échoue
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#create-eventsub-subscription
+ * @see https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelchannel_points_custom_reward_redemptionadd
  */
 export async function createEventSubSubscription(accessToken, sessionId, broadcasterId) {
   const response = await fetch(`${TWITCH_API_URL}/eventsub/subscriptions`, {
@@ -214,7 +325,18 @@ export async function createEventSubSubscription(accessToken, sessionId, broadca
 
 /**
  * Envoie un whisper (message privé) à un utilisateur
- * Note: L'utilisateur doit suivre le broadcaster ou le broadcaster doit être modérateur
+ * 
+ * Note: L'utilisateur doit suivre le broadcaster OU avoir un whisper récent avec lui.
+ * Le broadcaster doit aussi être vérifié (email/téléphone).
+ * 
+ * @param {string} accessToken - Token d'accès OAuth
+ * @param {string} fromUserId - ID Twitch de l'expéditeur
+ * @param {string} toUserId - ID Twitch du destinataire
+ * @param {string} message - Message à envoyer (max 500 caractères)
+ * @returns {Promise<void>} Pas de contenu retourné (204 No Content)
+ * @throws {Error} 403 si l'utilisateur ne peut pas recevoir de whispers
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#send-whisper
  */
 export async function sendWhisper(accessToken, fromUserId, toUserId, message) {
   const params = new URLSearchParams({
@@ -239,12 +361,23 @@ export async function sendWhisper(accessToken, fromUserId, toUserId, message) {
     throw new Error(error.message || `Échec envoi whisper (${response.status})`);
   }
 
-  return response.json();
+  // 204 No Content - pas de body
+  return;
 }
 
 /**
- * Met à jour le statut d'une rédemption de récompense avec un message
- * Utilisé comme fallback si le whisper échoue
+ * Met à jour le statut d'une rédemption de récompense
+ * 
+ * @param {string} accessToken - Token d'accès OAuth
+ * @param {string} broadcasterId - ID Twitch du broadcaster
+ * @param {string} rewardId - ID de la récompense
+ * @param {string} redemptionId - ID de la rédemption à mettre à jour
+ * @param {"CANCELED"|"FULFILLED"} [status="FULFILLED"] - Nouveau statut
+ * @param {string|null} [message=null] - Message optionnel (non utilisé par l'API)
+ * @returns {Promise<{data: TwitchRedemption[]}>} Rédemption mise à jour
+ * @throws {Error} Si la mise à jour échoue
+ * 
+ * @see https://dev.twitch.tv/docs/api/reference/#update-redemption-status
  */
 export async function updateRedemptionStatus(accessToken, broadcasterId, rewardId, redemptionId, status = 'FULFILLED', message = null) {
   const params = new URLSearchParams({
@@ -279,3 +412,87 @@ export async function updateRedemptionStatus(accessToken, broadcasterId, rewardI
   return response.json();
 }
 
+// ============================================
+// FONCTIONS BASE DE DONNÉES
+// ============================================
+
+/**
+ * Crée ou met à jour un streamer en base
+ * 
+ * @param {TwitchUser} twitchUser - Données utilisateur Twitch
+ * @param {TwitchOAuthTokens} tokens - Tokens OAuth
+ * @returns {Streamer} Le streamer créé ou mis à jour
+ */
+export function upsertStreamer(twitchUser, tokens) {
+  const stmt = db.prepare(`
+    INSERT INTO streamers (twitch_id, twitch_login, twitch_display_name, profile_image_url, access_token, refresh_token, token_expires_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, unixepoch())
+    ON CONFLICT(twitch_id) DO UPDATE SET
+      twitch_login = excluded.twitch_login,
+      twitch_display_name = excluded.twitch_display_name,
+      profile_image_url = excluded.profile_image_url,
+      access_token = excluded.access_token,
+      refresh_token = excluded.refresh_token,
+      token_expires_at = excluded.token_expires_at,
+      updated_at = unixepoch()
+  `);
+
+  const expiresAt = Math.floor(Date.now() / 1000) + tokens.expires_in;
+  stmt.run(
+    twitchUser.id,
+    twitchUser.login,
+    twitchUser.display_name,
+    twitchUser.profile_image_url || null,
+    tokens.access_token,
+    tokens.refresh_token,
+    expiresAt
+  );
+
+  return db.prepare('SELECT * FROM streamers WHERE twitch_id = ?').get(twitchUser.id);
+}
+
+/**
+ * Récupère un streamer par son ID interne
+ * 
+ * @param {number} id - ID interne du streamer
+ * @returns {Streamer|undefined} Le streamer ou undefined
+ */
+export function getStreamerById(id) {
+  return db.prepare('SELECT * FROM streamers WHERE id = ?').get(id);
+}
+
+/**
+ * Récupère un streamer par son twitch_id
+ * 
+ * @param {string} twitchId - ID Twitch du streamer
+ * @returns {Streamer|undefined} Le streamer ou undefined
+ */
+export function getStreamerByTwitchId(twitchId) {
+  return db.prepare('SELECT * FROM streamers WHERE twitch_id = ?').get(twitchId);
+}
+
+/**
+ * Met à jour le reward_id lié au bingo pour un streamer
+ * 
+ * @param {number} streamerId - ID interne du streamer
+ * @param {string} rewardId - ID de la récompense Twitch
+ * @returns {void}
+ */
+export function setBingoRewardId(streamerId, rewardId) {
+  db.prepare(`
+    UPDATE streamers SET bingo_reward_id = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(rewardId, streamerId);
+}
+
+/**
+ * Met à jour le session_id EventSub pour un streamer
+ * 
+ * @param {number} streamerId - ID interne du streamer
+ * @param {string} sessionId - ID de session WebSocket EventSub
+ * @returns {void}
+ */
+export function setEventSubSessionId(streamerId, sessionId) {
+  db.prepare(`
+    UPDATE streamers SET eventsub_session_id = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(sessionId, streamerId);
+}
