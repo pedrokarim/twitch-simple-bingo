@@ -11,8 +11,8 @@ export function createEvent(streamerId, options = {}) {
   const winnersCount = options.winnersCount || 1;
 
   const stmt = db.prepare(`
-    INSERT INTO events (streamer_id, name, min_number, max_number, claim_duration_seconds, one_per_user, draw_mode, show_usernames, winners_count)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO events (streamer_id, name, min_number, max_number, claim_duration_seconds, one_per_user, draw_mode, show_usernames, winners_count, auto_confirm)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const result = stmt.run(
@@ -24,7 +24,8 @@ export function createEvent(streamerId, options = {}) {
     options.onePerUser !== false ? 1 : 0,
     options.drawMode || 'manual',
     options.showUsernames !== false ? 1 : 0,
-    winnersCount
+    winnersCount,
+    options.autoConfirm ? 1 : 0
   );
 
   const eventId = result.lastInsertRowid;
@@ -68,7 +69,8 @@ export function createEvent(streamerId, options = {}) {
       claimDurationSeconds: options.claimDurationSeconds || config.bingo.defaultClaimDurationSeconds,
       onePerUser: options.onePerUser !== false,
       drawMode: options.drawMode || 'manual',
-      showUsernames: options.showUsernames !== false
+      showUsernames: options.showUsernames !== false,
+      autoConfirm: options.autoConfirm || false
     }
   });
 
@@ -362,6 +364,61 @@ export function getRevealProgress(eventId) {
     FROM winners WHERE event_id = ?
   `).get(eventId);
   return { total: stats.total, revealed: stats.revealed };
+}
+
+/**
+ * Régénère les numéros gagnants (reset les révélations, garde les participants)
+ */
+export function regenerateWinningNumbers(eventId) {
+  const event = getEventById(eventId);
+  if (!event) throw new Error('Événement introuvable');
+  if (event.status !== 'drawing') throw new Error('L\'événement doit être en mode révélation');
+
+  // Supprimer toutes les cases révélées
+  db.prepare(`DELETE FROM revealed_cells WHERE event_id = ?`).run(eventId);
+
+  // Supprimer les anciens numéros gagnants
+  db.prepare(`DELETE FROM winners WHERE event_id = ?`).run(eventId);
+
+  // Générer les nouveaux numéros gagnants aléatoirement
+  const allNumbers = [];
+  for (let i = event.min_number; i <= event.max_number; i++) {
+    allNumbers.push(i);
+  }
+
+  // Mélanger et prendre les X premiers
+  for (let i = allNumbers.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [allNumbers[i], allNumbers[j]] = [allNumbers[j], allNumbers[i]];
+  }
+
+  const winningNumbers = allNumbers.slice(0, Math.min(event.winners_count, allNumbers.length));
+
+  // Stocker les nouveaux numéros gagnants (non révélés)
+  const insertWinner = db.prepare(`
+    INSERT INTO winners (event_id, number, draw_order, revealed)
+    VALUES (?, ?, ?, 0)
+  `);
+
+  winningNumbers.forEach((num, index) => {
+    insertWinner.run(eventId, num, index + 1);
+  });
+
+  console.log(`Numéros gagnants régénérés pour l'événement ${eventId}: ${winningNumbers.join(', ')}`);
+
+  // Logger l'activité
+  logActivity(eventId, ActivityType.WINNING_NUMBERS_REGENERATED, {
+    details: {
+      eventName: event.name,
+      winnersCount: event.winners_count,
+      newWinningNumbers: winningNumbers
+    }
+  });
+
+  return {
+    success: true,
+    winnersCount: winningNumbers.length
+  };
 }
 
 /**

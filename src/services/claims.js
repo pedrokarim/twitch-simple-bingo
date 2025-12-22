@@ -68,16 +68,26 @@ export function assignNumber(eventId, twitchId, twitchName) {
 
   // Générer le token de claim
   const claimToken = generateClaimToken(eventId, number, twitchId);
-  const expiresAt = Math.floor(Date.now() / 1000) + event.claim_duration_seconds;
+
+  // Si claim_duration_seconds est 0, pas d'expiration (on met une valeur très lointaine)
+  const hasExpiration = event.claim_duration_seconds > 0;
+  const expiresAt = hasExpiration
+    ? Math.floor(Date.now() / 1000) + event.claim_duration_seconds
+    : 2147483647; // Max timestamp (année 2038) = pas d'expiration
+
+  // Vérifier si auto-confirmation est activée
+  const autoConfirm = event.auto_confirm === 1;
+  const claimedAt = autoConfirm ? Math.floor(Date.now() / 1000) : null;
+  const status = autoConfirm ? 'claimed' : 'pending';
 
   // Insérer le claim
   const stmt = db.prepare(`
-    INSERT INTO claims (event_id, number, twitch_id, twitch_name, claim_token, expires_at)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO claims (event_id, number, twitch_id, twitch_name, claim_token, expires_at, status, claimed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   try {
-    stmt.run(eventId, number, twitchId, twitchName, claimToken, expiresAt);
+    stmt.run(eventId, number, twitchId, twitchName, claimToken, expiresAt, status, claimedAt);
   } catch (err) {
     if (err.code === 'SQLITE_CONSTRAINT') {
       // Collision, réessayer
@@ -89,24 +99,41 @@ export function assignNumber(eventId, twitchId, twitchName) {
   const claimUrl = `${config.baseUrl}/claim/${claimToken}`;
 
   // Logger l'activité avec détails enrichis
-  logActivity(eventId, ActivityType.LINK_CREATED, {
-    twitchId,
-    twitchName,
-    number,
-    details: {
-      claimUrl,
-      expiresAt,
-      expiresIn: event.claim_duration_seconds,
-      eventName: event.name
-    }
-  });
+  if (autoConfirm) {
+    // Si auto-confirmé, logger directement comme confirmé
+    logActivity(eventId, ActivityType.LINK_CLAIMED, {
+      twitchId,
+      twitchName,
+      number,
+      details: {
+        autoConfirm: true,
+        eventName: event.name
+      }
+    });
+  } else {
+    logActivity(eventId, ActivityType.LINK_CREATED, {
+      twitchId,
+      twitchName,
+      number,
+      details: {
+        claimUrl,
+        expiresAt: hasExpiration ? expiresAt : null,
+        expiresIn: hasExpiration ? event.claim_duration_seconds : null,
+        noExpiration: !hasExpiration,
+        eventName: event.name
+      }
+    });
+  }
 
   return {
     number,
     claimToken,
     claimUrl,
-    expiresAt,
-    expiresIn: event.claim_duration_seconds
+    expiresAt: hasExpiration ? expiresAt : null,
+    expiresIn: hasExpiration ? event.claim_duration_seconds : null,
+    noExpiration: !hasExpiration,
+    autoConfirmed: autoConfirm,
+    status
   };
 }
 
@@ -136,7 +163,12 @@ export function regenerateClaimToken(eventId, twitchId) {
 
   // Générer un nouveau token
   const newToken = generateClaimToken(eventId, claim.number, twitchId);
-  const newExpiresAt = Math.floor(Date.now() / 1000) + event.claim_duration_seconds;
+
+  // Si claim_duration_seconds est 0, pas d'expiration
+  const hasExpiration = event.claim_duration_seconds > 0;
+  const newExpiresAt = hasExpiration
+    ? Math.floor(Date.now() / 1000) + event.claim_duration_seconds
+    : 2147483647; // Max timestamp = pas d'expiration
 
   // Mettre à jour le claim
   db.prepare(`
@@ -155,8 +187,9 @@ export function regenerateClaimToken(eventId, twitchId) {
     details: {
       claimUrl,
       previousStatus: claim.status,
-      expiresAt: newExpiresAt,
-      expiresIn: event.claim_duration_seconds,
+      expiresAt: hasExpiration ? newExpiresAt : null,
+      expiresIn: hasExpiration ? event.claim_duration_seconds : null,
+      noExpiration: !hasExpiration,
       eventName: event.name
     }
   });
@@ -165,8 +198,9 @@ export function regenerateClaimToken(eventId, twitchId) {
     number: claim.number,
     claimToken: newToken,
     claimUrl,
-    expiresAt: newExpiresAt,
-    expiresIn: event.claim_duration_seconds,
+    expiresAt: hasExpiration ? newExpiresAt : null,
+    expiresIn: hasExpiration ? event.claim_duration_seconds : null,
+    noExpiration: !hasExpiration,
     twitchName: claim.twitch_name
   };
 }
@@ -199,7 +233,8 @@ export function validateClaim(claimToken) {
   }
 
   const now = Math.floor(Date.now() / 1000);
-  if (now > claim.expires_at) {
+  // Vérifier l'expiration seulement si le claim a une limite (expires_at < 2147483647)
+  if (claim.expires_at < 2147483647 && now > claim.expires_at) {
     // Marquer comme expiré
     db.prepare(`UPDATE claims SET status = 'expired' WHERE id = ?`).run(claim.id);
     throw new Error('Ce claim a expiré');
@@ -258,13 +293,14 @@ export function getEventClaims(eventId) {
 
 /**
  * Expire les claims en attente dépassés
+ * Note: Les claims avec expires_at >= 2147483647 (pas d'expiration) ne sont jamais expirés
  */
 export function expirePendingClaims(eventId) {
   const now = Math.floor(Date.now() / 1000);
   return db.prepare(`
     UPDATE claims 
     SET status = 'expired'
-    WHERE event_id = ? AND status = 'pending' AND expires_at < ?
+    WHERE event_id = ? AND status = 'pending' AND expires_at < ? AND expires_at < 2147483647
   `).run(eventId, now);
 }
 
@@ -347,13 +383,20 @@ export function getEventGrid(eventId, isAdmin = false) {
       cellData.twitchName = event.show_usernames ? claim.twitch_name : null;
       cellData.claimedAt = claim.claimed_at;
     } else if (claim.status === 'pending') {
-      const expired = now > claim.expires_at;
+      // Vérifier si le claim a une expiration (expires_at < 2147483647)
+      const hasExpiration = claim.expires_at < 2147483647;
+      const expired = hasExpiration && now > claim.expires_at;
       if (expired) {
         cellData.status = 'available';
       } else {
         cellData.status = 'pending';
-        cellData.expiresAt = claim.expires_at;
-        cellData.remainingSeconds = claim.expires_at - now;
+        cellData.twitchName = event.show_usernames ? claim.twitch_name : null;
+        if (hasExpiration) {
+          cellData.expiresAt = claim.expires_at;
+          cellData.remainingSeconds = claim.expires_at - now;
+        } else {
+          cellData.noExpiration = true;
+        }
       }
     } else {
       cellData.status = 'available';

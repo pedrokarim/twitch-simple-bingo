@@ -167,6 +167,11 @@ try {
   console.log('✓ Migration: colonne profile_image_url ajoutée');
 } catch (e) { }
 
+try {
+  db.exec(`ALTER TABLE events ADD COLUMN auto_confirm INTEGER NOT NULL DEFAULT 0`);
+  console.log('✓ Migration: colonne auto_confirm ajoutée');
+} catch (e) { }
+
 console.log('✓ Base de données initialisée');
 
 export default db;

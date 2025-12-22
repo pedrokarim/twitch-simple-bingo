@@ -14,7 +14,8 @@ export const ActivityType = {
   EVENT_REOPENED: 'event_reopened',
   EVENT_FINISHED: 'event_finished',
   WINNER_REVEALED: 'winner_revealed',
-  CELL_REVEALED: 'cell_revealed'
+  CELL_REVEALED: 'cell_revealed',
+  WINNING_NUMBERS_REGENERATED: 'winning_numbers_regenerated'
 };
 
 /**
@@ -141,6 +142,11 @@ export function formatActivity(activity) {
       icon = '📦';
       message = `Case #${activity.number} révélée`;
       subtitle = details?.twitchName ? `Réclamée par ${details.twitchName}` : 'Non réclamée';
+      break;
+    case ActivityType.WINNING_NUMBERS_REGENERATED:
+      icon = '🔀';
+      message = `Cases gagnantes recalculées`;
+      subtitle = details?.winnersCount ? `${details.winnersCount} nouveaux numéros gagnants` : '';
       break;
     default:
       icon = '📋';

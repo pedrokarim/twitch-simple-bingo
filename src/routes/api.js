@@ -61,7 +61,9 @@ router.get('/claim/:token', (req, res) => {
     }
 
     const now = Math.floor(Date.now() / 1000);
-    const expired = claim.status === 'pending' && now > claim.expires_at;
+    // Vérifier si le claim a une expiration (expires_at < 2147483647)
+    const hasExpiration = claim.expires_at < 2147483647;
+    const expired = claim.status === 'pending' && hasExpiration && now > claim.expires_at;
 
     res.json({
       number: claim.number,
@@ -69,8 +71,9 @@ router.get('/claim/:token', (req, res) => {
       eventStatus: claim.event_status,
       status: expired ? 'expired' : claim.status,
       twitchName: claim.twitch_name,
-      expiresAt: claim.expires_at,
-      remainingSeconds: Math.max(0, claim.expires_at - now)
+      expiresAt: hasExpiration ? claim.expires_at : null,
+      remainingSeconds: hasExpiration ? Math.max(0, claim.expires_at - now) : null,
+      noExpiration: !hasExpiration
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -153,7 +156,8 @@ router.post('/admin/events', requireAuth, (req, res) => {
       onePerUser: req.body.onePerUser,
       drawMode: req.body.drawMode || 'manual',
       showUsernames: req.body.showUsernames,
-      winnersCount: req.body.winnersCount
+      winnersCount: req.body.winnersCount,
+      autoConfirm: req.body.autoConfirm
     });
 
     console.log('Événement créé:', event);
@@ -265,6 +269,30 @@ router.post('/admin/events/:eventId/reopen', requireAuth, (req, res) => {
     }
 
     res.json(updated);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/**
+ * Régénère les numéros gagnants (reset les révélations, garde les participants)
+ */
+router.post('/admin/events/:eventId/regenerate-winners', requireAuth, (req, res) => {
+  try {
+    const event = eventsService.getEventById(parseInt(req.params.eventId));
+    if (!event || event.streamer_id !== req.streamer.id) {
+      return res.status(404).json({ error: 'Événement introuvable' });
+    }
+
+    const result = eventsService.regenerateWinningNumbers(event.id);
+
+    // Notifier via WebSocket
+    if (req.app.locals.broadcast) {
+      const grid = claimsService.getEventGrid(event.id, true);
+      req.app.locals.broadcast(event.id, { type: 'grid_update', data: grid });
+    }
+
+    res.json(result);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

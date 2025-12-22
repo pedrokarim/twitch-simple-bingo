@@ -415,14 +415,23 @@
           </div>
         </div>
         <div class="form-group">
-          <label class="form-label">Durée claim (sec)</label>
-          <input type="number" name="claimDurationSeconds" class="form-input" value="120" min="30" required>
+          <label class="form-checkbox" style="margin-bottom: 8px;">
+            <input type="checkbox" name="noExpiration" onchange="toggleExpirationField(this)">
+            <span>Pas d'expiration des liens</span>
+          </label>
+          <div id="expiration-field">
+            <label class="form-label">Durée claim (sec)</label>
+            <input type="number" name="claimDurationSeconds" class="form-input" value="600" min="30">
+          </div>
         </div>
         <div class="form-group">
           <label class="form-checkbox"><input type="checkbox" name="onePerUser" checked><span>Un numéro par personne</span></label>
         </div>
         <div class="form-group">
           <label class="form-checkbox"><input type="checkbox" name="showUsernames" checked><span>Afficher les pseudos</span></label>
+        </div>
+        <div class="form-group">
+          <label class="form-checkbox"><input type="checkbox" name="autoConfirm"><span>Confirmation automatique (pas besoin de cliquer sur le lien)</span></label>
         </div>
         <button type="submit" class="btn btn-primary" style="width: 100%;">Créer</button>
       </form>
@@ -762,6 +771,12 @@
           <button class="btn btn-secondary mt-2" style="width:100%" onclick="reopenClaims()">
             ↩ Rouvrir
           </button>
+          <button class="btn btn-warning mt-2" style="width:100%" onclick="regenerateWinners()">
+            🔀 Recalculer les gagnants
+          </button>
+          <p class="text-muted mt-2" style="font-size: 0.75rem;">
+            Ferme toutes les cases et recalcule les gagnants (garde les participants)
+          </p>
         `;
       } else {
         container.innerHTML = `
@@ -1020,6 +1035,41 @@
       }
     }
 
+    async function regenerateWinners() {
+      if (!await Dialog.danger('Recalculer les cases gagnantes ?<br><br><span style="font-size: 0.9rem;">Cela va fermer toutes les cases révélées et générer de nouveaux numéros gagnants. Les participants sont conservés.</span>', 'Recalculer', '🔀')) return;
+      try {
+        const r = await fetch(`/api/admin/events/${activeEvent.id}/regenerate-winners`, { method: 'POST' });
+        if (!r.ok) throw new Error((await r.json()).error);
+        
+        Toastify({
+          text: '✅ Cases gagnantes recalculées !',
+          duration: 3000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--success)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+        
+        await loadGrid();
+        await refreshEvent();
+      } catch (err) {
+        Toastify({
+          text: `❌ Erreur: ${err.message}`,
+          duration: 4000,
+          gravity: "top",
+          position: "right",
+          style: {
+            background: "var(--danger)",
+            borderRadius: "12px",
+            padding: "16px"
+          }
+        }).showToast();
+      }
+    }
+
     function toggleSecrets() {
       const gridContainer = document.getElementById('grid');
       gridContainer.classList.toggle('show-secrets');
@@ -1222,12 +1272,29 @@
       setTimeout(loadRewards, 1000); // Attendre que l'auth soit chargé
     });
 
+    // Toggle expiration field visibility
+    function toggleExpirationField(checkbox) {
+      const field = document.getElementById('expiration-field');
+      const input = field.querySelector('input[name="claimDurationSeconds"]');
+      if (checkbox.checked) {
+        field.style.display = 'none';
+        input.removeAttribute('required');
+      } else {
+        field.style.display = 'block';
+        input.setAttribute('required', 'required');
+      }
+    }
+
     // Création
     function handleCreateSubmit(e) { e.preventDefault(); createEvent(); return false; }
 
     async function createEvent() {
       const form = document.getElementById('create-form');
       const fd = new FormData(form);
+      
+      // Si pas d'expiration, on envoie 0
+      const noExpiration = fd.get('noExpiration') === 'on';
+      const claimDurationSeconds = noExpiration ? 0 : parseInt(fd.get('claimDurationSeconds'));
       
       try {
         const r = await fetch('/api/admin/events', {
@@ -1237,15 +1304,18 @@
             name: fd.get('name'),
             minNumber: parseInt(fd.get('minNumber')),
             maxNumber: parseInt(fd.get('maxNumber')),
-            claimDurationSeconds: parseInt(fd.get('claimDurationSeconds')),
+            claimDurationSeconds,
             winnersCount: parseInt(fd.get('winnersCount')),
             onePerUser: fd.get('onePerUser') === 'on',
-            showUsernames: fd.get('showUsernames') === 'on'
+            showUsernames: fd.get('showUsernames') === 'on',
+            autoConfirm: fd.get('autoConfirm') === 'on'
           })
         });
         if (!r.ok) throw new Error((await r.json()).error);
         hideCreateModal();
         form.reset();
+        // Reset le champ expiration
+        document.getElementById('expiration-field').style.display = 'block';
         await loadActiveEvent();
       } catch (err) {
         Toastify({

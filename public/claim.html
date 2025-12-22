@@ -32,7 +32,8 @@
         claimData = await response.json();
         renderClaim();
         
-        if (claimData.status === 'pending') {
+        // Démarrer le timer seulement si pending ET avec expiration
+        if (claimData.status === 'pending' && claimData.expiresAt && !claimData.noExpiration) {
           startTimer();
         }
       } catch (err) {
@@ -84,25 +85,34 @@
       }
       
       // Claim en attente
+      const hasExpiration = claimData.expiresAt && !claimData.noExpiration;
       container.innerHTML = `
         <div class="claim-number">${claimData.number}</div>
         <h1 class="claim-title">Ton numéro : ${claimData.number}</h1>
         <p class="claim-subtitle">
-          Salut <strong>${claimData.twitchName}</strong> ! Confirme vite ton numéro pour l'événement "${claimData.eventName}".
+          Salut <strong>${claimData.twitchName}</strong> ! ${hasExpiration ? 'Confirme vite ton numéro' : 'Confirme ton numéro'} pour l'événement "${claimData.eventName}".
         </p>
-        <div class="claim-timer" id="timer">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/>
-            <path d="M12 6v6l4 2"/>
-          </svg>
-          <span id="timer-value">--:--</span>
-        </div>
+        ${hasExpiration ? `
+          <div class="claim-timer" id="timer">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M12 6v6l4 2"/>
+            </svg>
+            <span id="timer-value">--:--</span>
+          </div>
+        ` : `
+          <div style="padding: 12px 20px; background: rgba(0,245,147,0.1); border: 1px solid var(--success); border-radius: var(--radius-md); margin-bottom: 16px; color: var(--success);">
+            ✓ Pas de limite de temps
+          </div>
+        `}
         <button class="btn btn-success btn-lg" id="confirm-btn" onclick="confirmClaim()">
           Confirmer mon numéro
         </button>
       `;
       
-      updateTimer();
+      if (hasExpiration) {
+        updateTimer();
+      }
     }
 
     function startTimer() {
