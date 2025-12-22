@@ -4,6 +4,7 @@ import * as claimsService from '../services/claims.js';
 import * as twitchService from '../services/twitch.js';
 import * as eventsubService from '../services/eventsub-ws.js';
 import * as activityService from '../services/activity.js';
+import { config } from '../config.js';
 
 const router = Router();
 
@@ -20,6 +21,17 @@ function requireAuth(req, res, next) {
 // ============================================
 
 /**
+ * Récupère les valeurs par défaut de configuration (pour le formulaire)
+ */
+router.get('/config/defaults', (req, res) => {
+  res.json({
+    defaultClaimDurationSeconds: config.bingo.defaultClaimDurationSeconds,
+    defaultMinNumber: config.bingo.defaultMinNumber,
+    defaultMaxNumber: config.bingo.defaultMaxNumber
+  });
+});
+
+/**
  * Récupère la grille d'un événement (publique - sans révéler les gagnants non découverts)
  */
 router.get('/events/:eventId/grid', (req, res) => {
@@ -29,6 +41,49 @@ router.get('/events/:eventId/grid', (req, res) => {
       return res.status(404).json({ error: 'Événement introuvable' });
     }
     res.json(grid);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Récupère l'événement actif d'un streamer par son login (pour l'URL live)
+ */
+router.get('/live/:twitchLogin', (req, res) => {
+  try {
+    const twitchLogin = req.params.twitchLogin.toLowerCase();
+
+    // Trouver le streamer par son login
+    const streamer = eventsService.getStreamerByLogin(twitchLogin);
+    if (!streamer) {
+      return res.json({
+        status: 'no_streamer',
+        message: 'Streamer introuvable',
+        twitchLogin
+      });
+    }
+
+    // Récupérer l'événement actif
+    const event = eventsService.getActiveEvent(streamer.id);
+    if (!event) {
+      return res.json({
+        status: 'no_event',
+        message: 'Aucun événement en cours',
+        streamerName: streamer.twitch_display_name,
+        twitchLogin
+      });
+    }
+
+    // Récupérer la grille
+    const grid = claimsService.getEventGrid(event.id, false);
+
+    res.json({
+      status: 'active',
+      eventId: event.id,
+      streamerName: streamer.twitch_display_name,
+      twitchLogin,
+      ...grid
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

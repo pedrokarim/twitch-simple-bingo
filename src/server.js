@@ -115,9 +115,14 @@ app.get('/dashboard', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'dashboard.html'));
 });
 
-// Grille publique d'un événement
+// Grille publique d'un événement (avec ID)
 app.get('/event/:eventId', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'grid.html'));
+});
+
+// Grille "live" d'un streamer (événement actif)
+app.get('/live/:twitchLogin', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'live.html'));
 });
 
 // Page d'accueil

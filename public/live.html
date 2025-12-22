@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bingo Live</title>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <style>
+    body { background: var(--bg-primary); }
+    .grid-page { min-height: 100vh; padding: 24px; }
+    .grid-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    
+    .bingo-grid-auto {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+      gap: 10px;
+    }
+    .bingo-grid-auto .bingo-cell { aspect-ratio: 1; min-width: 75px; transition: all 0.3s; }
+    
+    /* Case révélée gagnante */
+    .bingo-cell.revealed-winner {
+      background: linear-gradient(135deg, rgba(0,245,147,0.4), rgba(0,200,120,0.2)) !important;
+      border-color: var(--success) !important;
+      animation: winner-glow 2s infinite;
+    }
+    
+    /* Case révélée perdante */
+    .bingo-cell.revealed-loser {
+      opacity: 0.4;
+      background: var(--bg-tertiary) !important;
+      border-color: var(--border-color) !important;
+      position: relative;
+    }
+    .bingo-cell.revealed-loser::after {
+      content: '✗';
+      position: absolute;
+      top: 4px;
+      right: 6px;
+      font-size: 0.8rem;
+      color: var(--danger);
+      opacity: 0.8;
+    }
+    
+    @keyframes winner-glow {
+      0%, 100% { box-shadow: 0 0 20px var(--success-glow); }
+      50% { box-shadow: 0 0 40px var(--success-glow); }
+    }
+    
+    .winners-banner {
+      padding: 24px;
+      background: linear-gradient(135deg, rgba(0,245,147,0.2), rgba(0,200,120,0.1));
+      border: 2px solid var(--success);
+      border-radius: var(--radius-lg);
+      margin-bottom: 24px;
+      text-align: center;
+    }
+    .winners-banner h2 { color: var(--success); margin-bottom: 16px; }
+    .winners-list { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .winner-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      background: linear-gradient(135deg, var(--success), #00c77a);
+      color: var(--bg-primary);
+      border-radius: var(--radius-lg);
+      font-weight: 600;
+      font-size: 1.1rem;
+    }
+    
+    .status-banner {
+      padding: 16px 24px;
+      border-radius: var(--radius-lg);
+      margin-bottom: 24px;
+      text-align: center;
+    }
+    .status-banner.open {
+      background: linear-gradient(135deg, rgba(0,245,147,0.15), rgba(0,200,120,0.05));
+      border: 2px solid var(--success);
+      color: var(--success);
+    }
+    .status-banner.drawing {
+      background: linear-gradient(135deg, rgba(145,71,255,0.2), rgba(120,50,200,0.1));
+      border: 2px solid var(--accent-primary);
+      color: var(--accent-primary);
+    }
+    .status-banner.completed {
+      background: linear-gradient(135deg, rgba(145,71,255,0.1), rgba(100,50,150,0.05));
+      border: 2px solid var(--accent-primary);
+    }
+    
+    .waiting-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 24px;
+      text-align: center;
+    }
+    .waiting-icon {
+      font-size: 5rem;
+      margin-bottom: 24px;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.7; transform: scale(0.95); }
+    }
+    .waiting-title {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .waiting-subtitle {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px;
+      background: rgba(255,0,0,0.2);
+      border: 1px solid rgba(255,0,0,0.5);
+      border-radius: 20px;
+      font-size: 0.8rem;
+      color: #ff4444;
+      margin-left: 12px;
+    }
+    .live-badge::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      background: #ff4444;
+      border-radius: 50%;
+      animation: blink 1s infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-page">
+    <div class="grid-header">
+      <a href="/" class="logo">
+        <div class="logo-icon">🎲</div>
+        <div class="logo-text">Simple<span>Bingo</span></div>
+      </a>
+      <div style="display: flex; align-items: center;">
+        <span id="streamer-name" style="font-size: 1.25rem; font-weight: 600;"></span>
+        <span class="live-badge">LIVE</span>
+      </div>
+    </div>
+
+    <!-- Container principal -->
+    <div id="main-container">
+      <div style="padding: 48px; text-align: center;"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <script>
+    const twitchLogin = window.location.pathname.split('/').pop();
+    let ws = null;
+    let gridData = null;
+    let currentEventId = null;
+    let pollInterval = null;
+
+    async function init() {
+      await loadLive();
+      // Polling pour détecter les nouveaux événements (toutes les 5 secondes)
+      pollInterval = setInterval(loadLive, 5000);
+    }
+
+    async function loadLive() {
+      try {
+        const response = await fetch(`/api/live/${twitchLogin}`);
+        const data = await response.json();
+        
+        document.getElementById('streamer-name').textContent = data.streamerName || twitchLogin;
+        
+        if (data.status === 'no_streamer') {
+          renderNoStreamer();
+          disconnectWebSocket();
+          return;
+        }
+        
+        if (data.status === 'no_event') {
+          renderNoEvent(data.streamerName);
+          disconnectWebSocket();
+          return;
+        }
+        
+        // Il y a un événement actif
+        gridData = data;
+        
+        // Si l'événement a changé, reconnecter le WebSocket
+        if (currentEventId !== data.eventId) {
+          currentEventId = data.eventId;
+          connectWebSocket();
+        }
+        
+        renderActiveEvent();
+      } catch (err) {
+        console.error('Erreur:', err);
+        renderError();
+      }
+    }
+
+    function renderNoStreamer() {
+      document.getElementById('main-container').innerHTML = `
+        <div class="waiting-container">
+          <div class="waiting-icon">🔍</div>
+          <div class="waiting-title">Streamer introuvable</div>
+          <div class="waiting-subtitle">Le streamer "${twitchLogin}" n'existe pas ou n'a pas encore créé de bingo.</div>
+        </div>
+      `;
+    }
+
+    function renderNoEvent(streamerName) {
+      document.getElementById('main-container').innerHTML = `
+        <div class="waiting-container">
+          <div class="waiting-icon">⏳</div>
+          <div class="waiting-title">En attente d'un événement</div>
+          <div class="waiting-subtitle">
+            <strong>${streamerName}</strong> n'a pas d'événement bingo en cours.<br>
+            Cette page se mettra à jour automatiquement quand un événement commencera.
+          </div>
+        </div>
+      `;
+    }
+
+    function renderError() {
+      document.getElementById('main-container').innerHTML = `
+        <div class="waiting-container">
+          <div class="waiting-icon">😕</div>
+          <div class="waiting-title">Erreur</div>
+          <div class="waiting-subtitle">Impossible de charger les données. Réessai automatique...</div>
+        </div>
+      `;
+    }
+
+    function renderActiveEvent() {
+      let html = '';
+      
+      // Bannière statut
+      let statusClass = '';
+      let statusText = '';
+      if (gridData.event.status === 'open') {
+        statusClass = 'open';
+        statusText = '🟢 Événement en cours — Les participations sont ouvertes !';
+      } else if (gridData.event.status === 'drawing') {
+        statusClass = 'drawing';
+        const progress = gridData.revealProgress || { revealed: 0, total: 0 };
+        statusText = `🎰 Révélation en cours... <strong>${progress.revealed}/${progress.total}</strong> gagnants découverts`;
+      } else if (gridData.event.status === 'completed') {
+        statusClass = 'completed';
+        statusText = '✓ Événement terminé';
+      }
+      
+      html += `<div class="status-banner ${statusClass}">${statusText}</div>`;
+      
+      // Bannière gagnants
+      const winners = gridData.winners || [];
+      if (winners.length > 0) {
+        html += `
+          <div class="winners-banner">
+            <h2>🎉 Gagnants</h2>
+            <div class="winners-list">
+              ${winners.map(w => `
+                <div class="winner-badge">
+                  #${w.number} ${w.twitch_name ? `— ${w.twitch_name}` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+      
+      // Stats
+      const claimed = gridData.grid.filter(c => c.status === 'claimed').length;
+      const pending = gridData.grid.filter(c => c.status === 'pending').length;
+      const available = gridData.grid.filter(c => c.status === 'available').length;
+      
+      html += `
+        <div class="stats-bar" style="margin-bottom: 24px;">
+          <div class="stat-item">
+            <span class="stat-label">Participants</span>
+            <span class="stat-value success">${claimed}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">En attente</span>
+            <span class="stat-value warning">${pending}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Disponibles</span>
+            <span class="stat-value">${available}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Gagnants révélés</span>
+            <span class="stat-value accent">${winners.length}</span>
+          </div>
+        </div>
+      `;
+      
+      // Nom de l'événement
+      html += `<h2 style="margin-bottom: 16px; font-size: 1.25rem;">${gridData.event.name}</h2>`;
+      
+      // Grille
+      html += '<div class="bingo-grid-auto">';
+      for (const cell of gridData.grid) {
+        const classes = [
+          'bingo-cell',
+          cell.status,
+          cell.revealed && cell.isWinner ? 'revealed-winner' : '',
+          cell.revealed && !cell.isWinner ? 'revealed-loser' : ''
+        ].filter(Boolean).join(' ');
+        
+        html += `
+          <div class="${classes}">
+            ${cell.revealed && cell.isWinner ? `<span style="position:absolute;top:2px;right:4px;font-size:0.7rem;">🏆</span>` : ''}
+            <span class="bingo-cell-number">${cell.number}</span>
+            ${cell.twitchName ? `<span class="bingo-cell-user">${cell.twitchName}</span>` : ''}
+            ${cell.status === 'pending' && cell.expiresAt && !cell.noExpiration ? `<span class="bingo-cell-timer" data-expires="${cell.expiresAt}"></span>` : ''}
+            ${cell.status === 'pending' && cell.noExpiration ? `<span style="position:absolute;bottom:2px;font-size:0.6rem;opacity:0.7;">∞</span>` : ''}
+          </div>
+        `;
+      }
+      html += '</div>';
+      
+      document.getElementById('main-container').innerHTML = html;
+      
+      // Mettre à jour les timers
+      updateTimers();
+    }
+
+    function updateTimers() {
+      const now = Math.floor(Date.now() / 1000);
+      document.querySelectorAll('.bingo-cell-timer').forEach(el => {
+        const remaining = Math.max(0, parseInt(el.dataset.expires) - now);
+        if (remaining > 0) {
+          el.textContent = `${Math.floor(remaining / 60)}:${(remaining % 60).toString().padStart(2, '0')}`;
+        }
+      });
+    }
+
+    // Mettre à jour les timers toutes les secondes
+    setInterval(updateTimers, 1000);
+
+    function connectWebSocket() {
+      disconnectWebSocket();
+      if (!currentEventId) return;
+      
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws?eventId=${currentEventId}`);
+      ws.onmessage = () => loadLive();
+      ws.onclose = () => {
+        ws = null;
+        // Reconnecter seulement si on a toujours un événement actif
+        if (currentEventId) {
+          setTimeout(connectWebSocket, 3000);
+        }
+      };
+    }
+
+    function disconnectWebSocket() {
+      if (ws) {
+        ws.close();
+        ws = null;
+      }
+      currentEventId = null;
+    }
+
+    init();
+  </script>
+</body>
+</html>

@@ -315,7 +315,7 @@
                   <p class="card-subtitle" id="event-status"></p>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                  <button class="btn btn-secondary btn-sm" onclick="copyGridUrl()">📋 URL</button>
+                  <button class="btn btn-secondary btn-sm" onclick="showUrlMenu()">📋 URL ▾</button>
                   <a id="grid-link" href="#" target="_blank" class="btn btn-secondary btn-sm">↗ Grille</a>
                 </div>
               </div>
@@ -460,8 +460,27 @@
 
     async function init() {
       await loadUser();
+      await loadConfigDefaults();
       await loadActiveEvent();
       setInterval(refreshEvent, 5000);
+    }
+
+    async function loadConfigDefaults() {
+      try {
+        const response = await fetch('/api/config/defaults');
+        if (response.ok) {
+          const defaults = await response.json();
+          // Mettre à jour les valeurs par défaut du formulaire
+          const durationInput = document.querySelector('input[name="claimDurationSeconds"]');
+          const minInput = document.querySelector('input[name="minNumber"]');
+          const maxInput = document.querySelector('input[name="maxNumber"]');
+          if (durationInput) durationInput.value = defaults.defaultClaimDurationSeconds;
+          if (minInput) minInput.value = defaults.defaultMinNumber;
+          if (maxInput) maxInput.value = defaults.defaultMaxNumber;
+        }
+      } catch (err) {
+        console.warn('Impossible de charger les defaults:', err);
+      }
     }
 
     async function loadUser() {
@@ -1546,12 +1565,54 @@
     }
 
     function hideHistoryModal() { document.getElementById('history-modal').classList.remove('active'); }
-    function showCreateModal() { document.getElementById('create-modal').classList.add('active'); }
+function showCreateModal() { document.getElementById('create-modal').classList.add('active'); }
     function hideCreateModal() { document.getElementById('create-modal').classList.remove('active'); }
-    function copyGridUrl() { 
-      navigator.clipboard.writeText(`${window.location.origin}/event/${activeEvent.id}`);
+    
+    function showUrlMenu() {
+      const uniqueUrl = `${window.location.origin}/event/${activeEvent.id}`;
+      const liveUrl = `${window.location.origin}/live/${currentUser.twitchLogin}`;
+      
+      Dialog.show('📋', `
+        <div style="text-align: left;">
+          <h3 style="margin-bottom: 16px; font-size: 1.1rem;">Choisir le type d'URL</h3>
+          
+          <div style="margin-bottom: 20px;">
+            <div style="font-weight: 600; margin-bottom: 8px; color: var(--accent-primary);">🔗 URL unique (cet événement)</div>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px;">
+              Lien permanent vers cet événement spécifique (ID: ${activeEvent.id})
+            </p>
+            <div style="display: flex; gap: 8px;">
+              <input type="text" value="${uniqueUrl}" readonly 
+                style="flex: 1; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 0.85rem;"
+                onclick="this.select()">
+              <button class="btn btn-primary btn-sm" onclick="copyUrl('${uniqueUrl}', 'unique')">📋</button>
+            </div>
+          </div>
+          
+          <div style="margin-bottom: 8px;">
+            <div style="font-weight: 600; margin-bottom: 8px; color: var(--success);">🎬 URL Stream (événement actif)</div>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px;">
+              Affiche toujours ton événement en cours. Idéal pour OBS !
+            </p>
+            <div style="display: flex; gap: 8px;">
+              <input type="text" value="${liveUrl}" readonly 
+                style="flex: 1; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 0.85rem;"
+                onclick="this.select()">
+              <button class="btn btn-success btn-sm" onclick="copyUrl('${liveUrl}', 'live')">📋</button>
+            </div>
+          </div>
+        </div>
+      `, `
+        <button class="btn btn-secondary" onclick="Dialog.close(false)">Fermer</button>
+      `);
+    }
+    
+    function copyUrl(url, type) {
+      navigator.clipboard.writeText(url);
+      Dialog.close(true);
+      const label = type === 'live' ? 'URL Stream copiée !' : 'URL unique copiée !';
       Toastify({
-        text: '✅ Lien copié !',
+        text: `✅ ${label}`,
         duration: 2000,
         gravity: 'top',
         position: 'right',

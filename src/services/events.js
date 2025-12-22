@@ -15,12 +15,15 @@ export function createEvent(streamerId, options = {}) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
+  // claimDurationSeconds: 0 = pas d'expiration, donc on doit utiliser ?? au lieu de ||
+  const claimDurationSeconds = options.claimDurationSeconds ?? config.bingo.defaultClaimDurationSeconds;
+
   const result = stmt.run(
     streamerId,
     options.name || `Bingo ${new Date().toLocaleDateString('fr-FR')}`,
     minNumber,
     maxNumber,
-    options.claimDurationSeconds || config.bingo.defaultClaimDurationSeconds,
+    claimDurationSeconds,
     options.onePerUser !== false ? 1 : 0,
     options.drawMode || 'manual',
     options.showUsernames !== false ? 1 : 0,
@@ -66,7 +69,8 @@ export function createEvent(streamerId, options = {}) {
       maxNumber,
       totalNumbers: maxNumber - minNumber + 1,
       winnersCount,
-      claimDurationSeconds: options.claimDurationSeconds || config.bingo.defaultClaimDurationSeconds,
+      claimDurationSeconds,
+      noExpiration: claimDurationSeconds === 0,
       onePerUser: options.onePerUser !== false,
       drawMode: options.drawMode || 'manual',
       showUsernames: options.showUsernames !== false,
@@ -89,11 +93,20 @@ export function getEventById(id) {
  */
 export function getActiveEvent(streamerId) {
   return db.prepare(`
-    SELECT * FROM events 
+    SELECT * FROM events
     WHERE streamer_id = ? AND status IN ('open', 'drawing')
     ORDER BY created_at DESC
     LIMIT 1
   `).get(streamerId);
+}
+
+/**
+ * Récupère un streamer par son login Twitch
+ */
+export function getStreamerByLogin(twitchLogin) {
+  return db.prepare(`
+    SELECT * FROM streamers WHERE LOWER(twitch_login) = LOWER(?)
+  `).get(twitchLogin);
 }
 
 /**
