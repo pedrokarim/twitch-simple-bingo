@@ -295,6 +295,32 @@ export async function getChannelRewards(accessToken, broadcasterId) {
  * @see https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelchannel_points_custom_reward_redemptionadd
  */
 export async function createEventSubSubscription(accessToken, sessionId, broadcasterId) {
+  return createEventSubSubscriptionOfType(
+    accessToken,
+    sessionId,
+    'channel.channel_points_custom_reward_redemption.add',
+    { broadcaster_user_id: broadcasterId }
+  );
+}
+
+/**
+ * Crée une subscription EventSub WebSocket pour n'importe quel type d'événement
+ *
+ * Utilisé par le module Number Picker pour s'abonner aux prédictions
+ * (channel.prediction.*) et aux messages de chat (channel.chat.message) sur la
+ * même connexion WebSocket que les récompenses du bingo.
+ *
+ * @param {string} accessToken - Token d'accès OAuth
+ * @param {string} sessionId - ID de session WebSocket EventSub
+ * @param {string} type - Type d'événement EventSub
+ * @param {Object} condition - Condition de la subscription
+ * @param {string} [version="1"] - Version du type d'événement
+ * @returns {Promise<{data: TwitchEventSubSubscription[]}>}
+ * @throws {Error} Si la création échoue
+ *
+ * @see https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/
+ */
+export async function createEventSubSubscriptionOfType(accessToken, sessionId, type, condition, version = '1') {
   const response = await fetch(`${TWITCH_API_URL}/eventsub/subscriptions`, {
     method: 'POST',
     headers: {
@@ -303,11 +329,9 @@ export async function createEventSubSubscription(accessToken, sessionId, broadca
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      type: 'channel.channel_points_custom_reward_redemption.add',
-      version: '1',
-      condition: {
-        broadcaster_user_id: broadcasterId
-      },
+      type,
+      version,
+      condition,
       transport: {
         method: 'websocket',
         session_id: sessionId
@@ -316,8 +340,8 @@ export async function createEventSubSubscription(accessToken, sessionId, broadca
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message || 'Échec de création de la subscription');
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || `Échec de création de la subscription ${type} (${response.status})`);
   }
 
   return response.json();
@@ -425,8 +449,8 @@ export async function updateRedemptionStatus(accessToken, broadcasterId, rewardI
  */
 export function upsertStreamer(twitchUser, tokens) {
   const stmt = db.prepare(`
-    INSERT INTO streamers (twitch_id, twitch_login, twitch_display_name, profile_image_url, access_token, refresh_token, token_expires_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, unixepoch())
+    INSERT INTO streamers (twitch_id, twitch_login, twitch_display_name, profile_image_url, access_token, refresh_token, token_expires_at, granted_scopes, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
     ON CONFLICT(twitch_id) DO UPDATE SET
       twitch_login = excluded.twitch_login,
       twitch_display_name = excluded.twitch_display_name,
@@ -434,6 +458,7 @@ export function upsertStreamer(twitchUser, tokens) {
       access_token = excluded.access_token,
       refresh_token = excluded.refresh_token,
       token_expires_at = excluded.token_expires_at,
+      granted_scopes = excluded.granted_scopes,
       updated_at = unixepoch()
   `);
 
@@ -445,10 +470,81 @@ export function upsertStreamer(twitchUser, tokens) {
     twitchUser.profile_image_url || null,
     tokens.access_token,
     tokens.refresh_token,
-    expiresAt
+    expiresAt,
+    Array.isArray(tokens.scope) ? tokens.scope.join(' ') : (tokens.scope || null)
   );
 
   return db.prepare('SELECT * FROM streamers WHERE twitch_id = ?').get(twitchUser.id);
+}
+
+/**
+ * Indique si le streamer a accordé les scopes nécessaires au module picker
+ *
+ * Les comptes connectés avant l'ajout du module ont granted_scopes à NULL :
+ * on les considère comme non autorisés pour forcer une reconnexion.
+ *
+ * @param {Streamer} streamer
+ * @returns {{ok: boolean, missing: string[]}}
+ */
+export function checkPickerScopes(streamer) {
+  const granted = (streamer?.granted_scopes || '').split(' ').filter(Boolean);
+  const missing = config.pickerScopes.filter(scope => !granted.includes(scope));
+  return { ok: missing.length === 0, missing };
+}
+
+/**
+ * Active ou désactive le module picker pour un streamer
+ *
+ * @param {number} streamerId - ID interne du streamer
+ * @param {boolean} enabled
+ * @returns {void}
+ */
+export function setPickerEnabled(streamerId, enabled) {
+  db.prepare(`
+    UPDATE streamers SET picker_enabled = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(enabled ? 1 : 0, streamerId);
+}
+
+/**
+ * Active ou désactive le démarrage automatique sur prédiction
+ *
+ * @param {number} streamerId - ID interne du streamer
+ * @param {boolean} autoStart
+ * @returns {void}
+ */
+export function setPickerAutoStart(streamerId, autoStart) {
+  db.prepare(`
+    UPDATE streamers SET picker_auto_start = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(autoStart ? 1 : 0, streamerId);
+}
+
+/**
+ * Retourne un access_token valide, en le rafraîchissant si nécessaire
+ *
+ * Centralise la logique dupliquée dans eventsub-ws.js et api.js.
+ *
+ * @param {Streamer} streamer - Streamer (tel que lu en base)
+ * @returns {Promise<string>} Access token utilisable
+ */
+export async function getValidAccessToken(streamer) {
+  const now = Math.floor(Date.now() / 1000);
+
+  if (!streamer.token_expires_at || now < streamer.token_expires_at - 60) {
+    return streamer.access_token;
+  }
+
+  const tokens = await refreshAccessToken(streamer.refresh_token);
+  const expiresAt = Math.floor(Date.now() / 1000) + tokens.expires_in;
+
+  db.prepare(`
+    UPDATE streamers SET access_token = ?, token_expires_at = ? WHERE id = ?
+  `).run(tokens.access_token, expiresAt, streamer.id);
+
+  // Garder l'objet en mémoire cohérent pour les appels suivants
+  streamer.access_token = tokens.access_token;
+  streamer.token_expires_at = expiresAt;
+
+  return tokens.access_token;
 }
 
 /**

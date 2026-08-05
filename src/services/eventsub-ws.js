@@ -1,8 +1,8 @@
 import WebSocket from 'ws';
-import { config } from '../config.js';
 import * as twitchService from './twitch.js';
 import * as eventsService from './events.js';
 import * as claimsService from './claims.js';
+import * as pickerService from './picker.js';
 import db from '../database.js';
 
 const EVENTSUB_WS_URL = 'wss://eventsub.wss.twitch.tv/ws';
@@ -10,8 +10,41 @@ const EVENTSUB_WS_URL = 'wss://eventsub.wss.twitch.tv/ws';
 // Map des connexions WebSocket par streamer_id
 const streamerConnections = new Map();
 
+// Dernier état des subscriptions par streamer_id, exposé au dashboard pour
+// diagnostiquer un module qui ne réagit pas (scope manquant, quota, etc.)
+const subscriptionStatus = new Map();
+
+/**
+ * Types EventSub nécessaires au module Number Picker
+ *
+ * channel.chat.message est en version 1 et demande le scope user:read:chat ;
+ * les prédictions demandent channel:read:predictions.
+ */
+const PICKER_SUBSCRIPTIONS = [
+  'channel.prediction.begin',
+  'channel.prediction.lock',
+  'channel.prediction.end',
+  'channel.chat.message'
+];
+
+/**
+ * Indique si un streamer a besoin d'une connexion EventSub
+ *
+ * @param {Object} streamer - Ligne de la table streamers
+ * @returns {boolean}
+ */
+function needsConnection(streamer) {
+  return !!(streamer?.bingo_reward_id || streamer?.picker_enabled);
+}
+
 /**
  * Démarre une connexion WebSocket EventSub pour un streamer
+ *
+ * Une seule connexion par streamer porte à la fois les récompenses du bingo et
+ * les événements du module picker.
+ *
+ * @param {number} streamerId
+ * @returns {Promise<void>}
  */
 export async function connectEventSub(streamerId) {
   const streamer = twitchService.getStreamerById(streamerId);
@@ -19,9 +52,9 @@ export async function connectEventSub(streamerId) {
     throw new Error('Streamer introuvable');
   }
 
-  // Si pas de reward_id configuré, ne pas se connecter (pas besoin)
-  if (!streamer.bingo_reward_id) {
-    console.log(`[EventSub] Pas de récompense liée pour streamer ${streamerId}, connexion non nécessaire`);
+  // Ni récompense liée, ni module picker actif : rien à écouter
+  if (!needsConnection(streamer)) {
+    console.log(`[EventSub] Rien à écouter pour streamer ${streamerId}, connexion non nécessaire`);
     return;
   }
 
@@ -56,16 +89,15 @@ export async function connectEventSub(streamerId) {
     console.log(`[EventSub] WebSocket fermé pour streamer ${streamerId} (${code}): ${reason}`);
     streamerConnections.delete(streamerId);
 
-    // Code 4003 = "connection unused" = pas de subscription active
-    // Si c'est le cas et qu'on n'a pas de reward_id, ne pas se reconnecter
+    // Code 4003 = "connection unused" = aucune subscription active
     const currentStreamer = twitchService.getStreamerById(streamerId);
-    if (code === 4003 && !currentStreamer?.bingo_reward_id) {
-      console.log(`[EventSub] Connexion fermée car inutilisée (pas de récompense liée). Reconnexion désactivée.`);
+    if (code === 4003 && !needsConnection(currentStreamer)) {
+      console.log(`[EventSub] Connexion fermée car inutilisée. Reconnexion désactivée.`);
       return;
     }
 
-    // Réessayer de se connecter après 5 secondes seulement si on a un reward_id
-    if (currentStreamer?.bingo_reward_id) {
+    // Réessayer seulement s'il y a encore quelque chose à écouter
+    if (needsConnection(currentStreamer)) {
       setTimeout(() => {
         console.log(`[EventSub] Tentative de reconnexion pour streamer ${streamerId}...`);
         connectEventSub(streamerId).catch(console.error);
@@ -111,53 +143,112 @@ async function handleMessage(message, streamerId, ws) {
  * Gère le message de bienvenue avec le session_id
  */
 async function handleSessionWelcome(session, streamerId) {
-  const { id: sessionId, status } = session;
+  const { id: sessionId } = session;
 
   console.log(`[EventSub] Session welcome pour streamer ${streamerId}, session_id: ${sessionId}`);
 
   // Sauvegarder le session_id
   twitchService.setEventSubSessionId(streamerId, sessionId);
 
-  // Créer la subscription si le streamer a un reward_id configuré
-  const streamer = twitchService.getStreamerById(streamerId);
-  if (streamer.bingo_reward_id) {
-    await createSubscription(streamerId, sessionId);
-  }
+  await createSubscriptions(streamerId, sessionId);
 }
 
 /**
- * Crée une subscription EventSub pour un streamer
+ * Crée toutes les subscriptions dont le streamer a besoin
+ *
+ * Chaque subscription est indépendante : l'échec de l'une (scope manquant sur
+ * un vieux token, par exemple) ne doit pas empêcher les autres de fonctionner.
+ *
+ * @param {number} streamerId
+ * @param {string} sessionId - Session EventSub WebSocket
+ * @returns {Promise<void>}
  */
-async function createSubscription(streamerId, sessionId) {
+async function createSubscriptions(streamerId, sessionId) {
   const streamer = twitchService.getStreamerById(streamerId);
   if (!streamer || !streamer.access_token) {
     console.warn(`[EventSub] Pas de token pour streamer ${streamerId}`);
     return;
   }
 
+  let accessToken;
   try {
-    // Vérifier si le token est expiré et le rafraîchir si nécessaire
-    const now = Math.floor(Date.now() / 1000);
-    if (streamer.token_expires_at && now >= streamer.token_expires_at - 60) {
-      console.log(`[EventSub] Rafraîchissement du token pour streamer ${streamerId}`);
-      const tokens = await twitchService.refreshAccessToken(streamer.refresh_token);
-      const expiresAt = Math.floor(Date.now() / 1000) + tokens.expires_in;
-      db.prepare(`
-        UPDATE streamers SET access_token = ?, token_expires_at = ? WHERE id = ?
-      `).run(tokens.access_token, expiresAt, streamerId);
-      streamer.access_token = tokens.access_token;
-    }
-
-    const result = await twitchService.createEventSubSubscription(
-      streamer.access_token,
-      sessionId,
-      streamer.twitch_id
-    );
-
-    console.log(`[EventSub] Subscription créée pour streamer ${streamerId}:`, result.data?.[0]?.id);
+    accessToken = await twitchService.getValidAccessToken(streamer);
   } catch (err) {
-    console.error(`[EventSub] Erreur création subscription pour streamer ${streamerId}:`, err.message);
+    console.error(`[EventSub] Impossible de rafraîchir le token du streamer ${streamerId}:`, err.message);
+    return;
   }
+
+  const status = { ok: [], failed: {}, updatedAt: Math.floor(Date.now() / 1000) };
+
+  // --- Bingo : récompense de points de chaîne ---
+  if (streamer.bingo_reward_id) {
+    try {
+      await twitchService.createEventSubSubscription(accessToken, sessionId, streamer.twitch_id);
+      status.ok.push('channel.channel_points_custom_reward_redemption.add');
+      console.log(`[EventSub] Subscription récompenses créée pour streamer ${streamerId}`);
+    } catch (err) {
+      status.failed['channel.channel_points_custom_reward_redemption.add'] = err.message;
+      console.error(`[EventSub] Erreur subscription récompenses (streamer ${streamerId}):`, err.message);
+    }
+  }
+
+  // --- Picker : prédictions + chat ---
+  if (streamer.picker_enabled) {
+    for (const type of PICKER_SUBSCRIPTIONS) {
+      // channel.chat.message exige aussi user_id (l'utilisateur qui lit le chat)
+      const condition = type === 'channel.chat.message'
+        ? { broadcaster_user_id: streamer.twitch_id, user_id: streamer.twitch_id }
+        : { broadcaster_user_id: streamer.twitch_id };
+
+      try {
+        await twitchService.createEventSubSubscriptionOfType(accessToken, sessionId, type, condition);
+        status.ok.push(type);
+        console.log(`[EventSub] Subscription ${type} créée pour streamer ${streamerId}`);
+      } catch (err) {
+        status.failed[type] = err.message;
+        console.error(`[EventSub] Erreur subscription ${type} (streamer ${streamerId}):`, err.message);
+      }
+    }
+  }
+
+  subscriptionStatus.set(streamerId, status);
+}
+
+/**
+ * Retourne l'état des subscriptions d'un streamer (diagnostic dashboard)
+ *
+ * @param {number} streamerId
+ * @returns {{connected: boolean, ok: string[], failed: Object, updatedAt: number|null}}
+ */
+export function getSubscriptionStatus(streamerId) {
+  const status = subscriptionStatus.get(streamerId);
+  return {
+    connected: streamerConnections.has(streamerId),
+    ok: status?.ok || [],
+    failed: status?.failed || {},
+    updatedAt: status?.updatedAt || null
+  };
+}
+
+/**
+ * Force la recréation des subscriptions (après activation d'un module)
+ *
+ * Si le streamer est déjà connecté on réutilise sa session EventSub, sinon on
+ * ouvre une nouvelle connexion.
+ *
+ * @param {number} streamerId
+ * @returns {Promise<void>}
+ */
+export async function refreshSubscriptions(streamerId) {
+  const streamer = twitchService.getStreamerById(streamerId);
+  if (!streamer) throw new Error('Streamer introuvable');
+
+  if (streamerConnections.has(streamerId) && streamer.eventsub_session_id) {
+    await createSubscriptions(streamerId, streamer.eventsub_session_id);
+    return;
+  }
+
+  await connectEventSub(streamerId);
 }
 
 /**
@@ -166,16 +257,190 @@ async function createSubscription(streamerId, sessionId) {
 async function handleNotification(payload, streamerId) {
   const { subscription, event } = payload;
 
-  if (subscription.type === 'channel.channel_points_custom_reward_redemption.add') {
-    await handleRewardRedemption(event, streamerId);
+  switch (subscription.type) {
+    case 'channel.channel_points_custom_reward_redemption.add':
+      await handleRewardRedemption(event, streamerId);
+      break;
+
+    case 'channel.prediction.begin':
+      handlePredictionBegin(event, streamerId);
+      break;
+
+    case 'channel.prediction.lock':
+      handlePredictionLock(event, streamerId);
+      break;
+
+    case 'channel.prediction.end':
+      handlePredictionEnd(event, streamerId);
+      break;
+
+    case 'channel.chat.message':
+      handleChatMessage(event, streamerId);
+      break;
   }
 }
+
+// ============================================
+// MODULE NUMBER PICKER
+// ============================================
+
+/**
+ * Diffuse un message à tous les clients branchés sur une session de picking
+ *
+ * @param {number} sessionId
+ * @param {Object} message
+ * @returns {void}
+ */
+function broadcastPicker(sessionId, message) {
+  if (global.broadcastFunction) {
+    global.broadcastFunction(`picker:${sessionId}`, message);
+  }
+}
+
+/**
+ * Une prédiction démarre : on ouvre une session de collecte
+ *
+ * @param {Object} event - Payload channel.prediction.begin
+ * @param {number} streamerId
+ */
+function handlePredictionBegin(event, streamerId) {
+  const streamer = twitchService.getStreamerById(streamerId);
+  if (!streamer?.picker_enabled) return;
+
+  if (!streamer.picker_auto_start) {
+    console.log(`[Picker] Prédiction détectée mais démarrage auto désactivé (streamer ${streamerId})`);
+    return;
+  }
+
+  // Une session déjà ouverte ne doit pas être écrasée
+  const active = pickerService.getActiveSession(streamerId);
+  if (active) {
+    console.log(`[Picker] Session ${active.id} déjà en cours, prédiction ignorée`);
+    return;
+  }
+
+  const session = pickerService.createSession(streamerId, {
+    predictionId: event.id,
+    predictionTitle: event.title,
+    name: event.title
+  });
+
+  console.log(`[Picker] Session ${session.id} ouverte par la prédiction "${event.title}"`);
+
+  broadcastPicker(session.id, {
+    type: 'picker_session_started',
+    data: pickerService.getSessionState(session.id)
+  });
+
+  // Notifier la page live du streamer, qui n'a pas encore l'ID de session
+  if (global.broadcastFunction) {
+    global.broadcastFunction(`picker-channel:${streamer.twitch_login.toLowerCase()}`, {
+      type: 'picker_session_started',
+      data: { sessionId: session.id }
+    });
+  }
+}
+
+/**
+ * La prédiction est verrouillée : plus aucun numéro n'est accepté
+ *
+ * @param {Object} event - Payload channel.prediction.lock
+ * @param {number} streamerId
+ */
+function handlePredictionLock(event, streamerId) {
+  const streamer = twitchService.getStreamerById(streamerId);
+  if (!streamer?.picker_enabled) return;
+
+  const session = pickerService.getSessionByPredictionId(streamerId, event.id)
+    || pickerService.getActiveSession(streamerId);
+
+  if (!session || session.status !== 'collecting') return;
+
+  pickerService.lockSession(session.id);
+  console.log(`[Picker] Session ${session.id} verrouillée par la prédiction`);
+
+  broadcastPicker(session.id, {
+    type: 'picker_locked',
+    data: pickerService.getSessionState(session.id)
+  });
+}
+
+/**
+ * La prédiction est résolue : on termine la session et on affiche le récap
+ *
+ * @param {Object} event - Payload channel.prediction.end
+ * @param {number} streamerId
+ */
+function handlePredictionEnd(event, streamerId) {
+  const streamer = twitchService.getStreamerById(streamerId);
+  if (!streamer?.picker_enabled) return;
+
+  const session = pickerService.getSessionByPredictionId(streamerId, event.id)
+    || pickerService.getActiveSession(streamerId);
+
+  if (!session || session.status === 'ended') return;
+
+  pickerService.endSession(session.id);
+  console.log(`[Picker] Session ${session.id} terminée par la prédiction`);
+
+  broadcastPicker(session.id, {
+    type: 'picker_ended',
+    data: pickerService.getSessionState(session.id)
+  });
+}
+
+/**
+ * Un message de chat arrive : on regarde si c'est un numéro à réserver
+ *
+ * @param {Object} event - Payload channel.chat.message
+ * @param {number} streamerId
+ */
+function handleChatMessage(event, streamerId) {
+  const streamer = twitchService.getStreamerById(streamerId);
+  if (!streamer?.picker_enabled) return;
+
+  const session = pickerService.getActiveSession(streamerId);
+  if (!session || session.status !== 'collecting') return;
+
+  const text = event.message?.text ?? '';
+  const number = pickerService.extractNumber(text);
+  if (number === null) return;
+
+  let result;
+  try {
+    result = pickerService.tryReserve(
+      session.id,
+      number,
+      event.chatter_user_id,
+      event.chatter_user_login,
+      event.chatter_user_name
+    );
+  } catch (err) {
+    // La session a pu se verrouiller entre les deux lectures
+    return;
+  }
+
+  // Les rejets discrets (son propre numéro, hors bornes) ne polluent pas l'overlay
+  if (result.type === 'rejected' && result.reason !== 'taken') return;
+
+  broadcastPicker(session.id, {
+    type: 'picker_number',
+    data: {
+      event: result,
+      state: pickerService.getSessionState(session.id)
+    }
+  });
+}
+
+// ============================================
+// MODULE BINGO (récompenses de points de chaîne)
+// ============================================
 
 /**
  * Gère une utilisation de récompense
  */
 async function handleRewardRedemption(event, streamerId) {
-  const { broadcaster_user_id, user_id, user_login, user_name, reward, id: redemption_id } = event;
+  const { broadcaster_user_id, user_id, user_name, reward, id: redemption_id } = event;
 
   const streamer = twitchService.getStreamerById(streamerId);
 
@@ -202,18 +467,7 @@ async function handleRewardRedemption(event, streamerId) {
 
     // Envoyer le lien par whisper (message privé)
     try {
-      // Vérifier si le token est expiré
-      const now = Math.floor(Date.now() / 1000);
-      let accessToken = streamer.access_token;
-
-      if (streamer.token_expires_at && now >= streamer.token_expires_at - 60) {
-        const tokens = await twitchService.refreshAccessToken(streamer.refresh_token);
-        const expiresAt = Math.floor(Date.now() / 1000) + tokens.expires_in;
-        db.prepare(`
-          UPDATE streamers SET access_token = ?, token_expires_at = ? WHERE id = ?
-        `).run(tokens.access_token, expiresAt, streamerId);
-        accessToken = tokens.access_token;
-      }
+      const accessToken = await twitchService.getValidAccessToken(streamer);
 
       const whisperMessage = `🎲 Bingo ! Tu as reçu le numéro ${result.number} !\n\nClique ici pour confirmer ta place :\n${result.claimUrl}\n\n⏰ Tu as ${Math.floor(result.expiresIn / 60)} minutes pour confirmer.`;
 
@@ -231,6 +485,8 @@ async function handleRewardRedemption(event, streamerId) {
       console.log(`[EventSub] Tentative fallback via réponse récompense...`);
 
       try {
+        const accessToken = await twitchService.getValidAccessToken(streamer);
+
         // Message court pour la réponse de récompense (max 500 caractères)
         const redemptionMessage = `🎲 Numéro ${result.number} ! Lien: ${result.claimUrl}`;
 
@@ -262,17 +518,22 @@ async function handleRewardRedemption(event, streamerId) {
   }
 }
 
+// ============================================
+// CYCLE DE VIE
+// ============================================
+
 /**
  * Démarre les connexions EventSub pour tous les streamers actifs
  */
 export function startAllConnections() {
   const streamers = db.prepare(`
-    SELECT id, bingo_reward_id 
-    FROM streamers 
-    WHERE access_token IS NOT NULL AND bingo_reward_id IS NOT NULL
+    SELECT id, bingo_reward_id, picker_enabled
+    FROM streamers
+    WHERE access_token IS NOT NULL
+      AND (bingo_reward_id IS NOT NULL OR picker_enabled = 1)
   `).all();
 
-  console.log(`[EventSub] Démarrage des connexions pour ${streamers.length} streamer(s) avec récompense liée...`);
+  console.log(`[EventSub] Démarrage des connexions pour ${streamers.length} streamer(s)...`);
 
   for (const streamer of streamers) {
     connectEventSub(streamer.id).catch(err => {
@@ -290,5 +551,5 @@ export function disconnectStreamer(streamerId) {
     ws.close();
     streamerConnections.delete(streamerId);
   }
+  subscriptionStatus.delete(streamerId);
 }
-

@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Number Picker — Dashboard</title>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+  <link rel="stylesheet" href="/assets/css/dialog.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="/assets/js/dialog.js"></script>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <style>
+    .picker-layout {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 24px;
+      padding: 24px;
+      align-items: start;
+    }
+    @media (max-width: 1050px) { .picker-layout { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .panel-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    /* Bandeau d'alerte (scopes manquants, EventSub en erreur) */
+    .alert {
+      display: flex; gap: 14px; align-items: flex-start;
+      padding: 16px 20px; margin: 0 24px 0;
+      border-radius: var(--radius-lg);
+    }
+    .alert + .alert { margin-top: 12px; }
+    .alert-icon { font-size: 1.6rem; line-height: 1; }
+    .alert-title { font-weight: 700; margin-bottom: 4px; }
+    .alert-body { font-size: 0.9rem; color: var(--text-secondary); }
+    .alert.warning { background: rgba(255,184,0,0.12); border: 1px solid var(--warning); }
+    .alert.danger { background: rgba(255,71,71,0.12); border: 1px solid var(--danger); }
+
+    /* Interrupteurs */
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 12px 0;
+    }
+    .switch-row + .switch-row { border-top: 1px solid var(--border); }
+    .switch-label { font-weight: 600; }
+    .switch-hint { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+
+    .switch {
+      position: relative; flex-shrink: 0;
+      width: 52px; height: 28px; border-radius: 999px;
+      background: var(--bg-tertiary); border: 1px solid var(--border);
+      cursor: pointer; transition: background 0.25s ease, border-color 0.25s ease;
+    }
+    .switch::after {
+      content: ''; position: absolute; top: 3px; left: 3px;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--text-secondary);
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease;
+    }
+    .switch.on { background: var(--accent-primary); border-color: var(--accent-primary); }
+    .switch.on::after { transform: translateX(24px); background: #fff; }
+    .switch.disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Pastilles d'état */
+    .status-dot {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 0.82rem; font-weight: 600;
+    }
+    .status-dot::before {
+      content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted);
+    }
+    .status-dot.ok::before { background: var(--success); box-shadow: 0 0 10px var(--success-glow); }
+    .status-dot.ko::before { background: var(--danger); box-shadow: 0 0 10px var(--danger-glow); }
+
+    /* Grille des numéros */
+    .numbers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+      gap: 8px;
+    }
+    .number-cell {
+      position: relative;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 70px; padding: 10px 6px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, rgba(145,71,255,0.22), rgba(145,71,255,0.06));
+      border: 1px solid var(--border-accent);
+      animation: cellIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes cellIn {
+      from { transform: scale(0.6); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .number-cell-value { font-size: 1.45rem; font-weight: 800; color: var(--accent-primary); line-height: 1; }
+    .number-cell-user {
+      font-size: 0.7rem; font-weight: 600; color: var(--text-secondary);
+      margin-top: 5px; max-width: 100%;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .number-cell-release {
+      position: absolute; top: -7px; right: -7px;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--danger); color: #fff;
+      border: none; cursor: pointer;
+      font-size: 12px; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; transition: opacity 0.2s ease;
+    }
+    .number-cell:hover .number-cell-release { opacity: 1; }
+
+    /* Journal d'activité */
+    .activity-row {
+      display: flex; gap: 12px; align-items: flex-start;
+      padding: 10px 0;
+    }
+    .activity-row + .activity-row { border-top: 1px solid var(--border); }
+    .activity-icon { font-size: 1.1rem; line-height: 1.3; }
+    .activity-message { font-size: 0.88rem; }
+    .activity-sub { font-size: 0.76rem; color: var(--text-muted); }
+    .activity-time { margin-left: auto; font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+
+    /* Champs URL copiables */
+    .url-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .url-row .form-input { font-size: 0.78rem; font-family: 'JetBrains Mono', monospace; }
+
+    .empty-state { padding: 48px 24px; text-align: center; }
+    .empty-icon { font-size: 4rem; margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="container header-content" style="max-width: none;">
+        <a href="/" class="logo">
+          <div class="logo-icon">🎯</div>
+          <div class="logo-text">Number<span>Picker</span></div>
+        </a>
+        <div class="nav" style="display: flex; align-items: center; gap: 12px;">
+          <a href="/dashboard" class="btn btn-secondary btn-sm">🎲 Module Bingo</a>
+          <div class="user-info">
+            <div class="user-avatar" id="user-avatar"></div>
+            <span class="user-name" id="user-name">…</span>
+          </div>
+          <a href="/auth/logout" class="btn btn-secondary btn-sm">Déconnexion</a>
+        </div>
+      </div>
+    </header>
+
+    <div id="alerts" style="padding-top: 24px;"></div>
+
+    <div class="picker-layout">
+      <!-- Colonne principale -->
+      <div>
+        <div id="session-zone">
+          <div class="empty-state"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+      <!-- Colonne latérale -->
+      <div>
+        <div class="panel">
+          <div class="panel-title">Module</div>
+          <div class="switch-row">
+            <div>
+              <div class="switch-label">Number Picker</div>
+              <div class="switch-hint">Écoute les prédictions et le chat</div>
+            </div>
+            <div class="switch" id="switch-enabled" onclick="toggleEnabled()"></div>
+          </div>
+          <div class="switch-row">
+            <div>
+              <div class="switch-label">Démarrage auto</div>
+              <div class="switch-hint">Ouvre une collecte à chaque prédiction</div>
+            </div>
+            <div class="switch" id="switch-autostart" onclick="toggleAutoStart()"></div>
+          </div>
+          <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
+            <div class="status-dot" id="eventsub-dot">EventSub : …</div>
+            <button class="btn btn-secondary btn-sm" onclick="reconnectEventSub()">🔄 Relancer EventSub</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Liens à mettre dans OBS</div>
+          <div class="url-row">
+            <input class="form-input" id="url-overlay" readonly>
+            <button class="btn btn-secondary btn-sm" onclick="copyUrl('url-overlay')">📋</button>
+          </div>
+          <p class="text-muted" style="font-size: 0.76rem; margin-bottom: 14px;">
+            Overlay transparent — Browser Source dans OBS.
+          </p>
+          <div class="url-row">
+            <input class="form-input" id="url-live" readonly>
+            <button class="btn btn-secondary btn-sm" onclick="copyUrl('url-live')">📋</button>
+          </div>
+          <p class="text-muted" style="font-size: 0.76rem;">
+            Page publique — à partager avec ta communauté.
+          </p>
+        </div>
+
+        <div class="panel" id="simulation-panel">
+          <div class="panel-title">🧪 Simulation</div>
+          <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
+            Simule un message de chat sans viewers.
+          </p>
+          <input type="text" id="sim-username" class="form-input mb-2" placeholder="Pseudo (optionnel)">
+          <input type="number" id="sim-number" class="form-input mb-2" placeholder="Numéro">
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-secondary" style="flex: 1;" onclick="simulate()">Envoyer</button>
+            <button class="btn btn-secondary" onclick="simulateBurst()" title="10 numéros aléatoires">🎲 ×10</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Journal</div>
+          <div id="activity-list" style="max-height: 320px; overflow-y: auto;">
+            <p class="text-muted">Aucune activité</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+  <script>
+    // ============================================
+    // ÉTAT
+    // ============================================
+
+    let status = null;   // /api/picker/admin/status
+    let state = null;    // état de la session en cours
+    let ws = null;
+
+    // ============================================
+    // OUTILS
+    // ============================================
+
+    function toast(text, type = 'info') {
+      const colors = {
+        info: 'var(--accent-primary)',
+        success: 'var(--success)',
+        error: 'var(--danger)',
+        warning: 'var(--warning)'
+      };
+      Toastify({
+        text,
+        duration: 3500,
+        gravity: 'top',
+        position: 'right',
+        style: { background: colors[type] || colors.info, borderRadius: '12px', padding: '16px' }
+      }).showToast();
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /**
+     * Appel API avec remontée d'erreur lisible
+     * @returns {Promise<any>}
+     */
+    async function api(url, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const err = new Error(data.message || data.error || `Erreur ${response.status}`);
+        err.code = data.error;
+        err.payload = data;
+        throw err;
+      }
+      return data;
+    }
+
+    // ============================================
+    // CHARGEMENT
+    // ============================================
+
+    async function loadUser() {
+      try {
+        const user = await api('/auth/me');
+        document.getElementById('user-name').textContent = user.displayName;
+        document.getElementById('user-avatar').innerHTML = user.profileImageUrl
+          ? `<img src="${escapeHtml(user.profileImageUrl)}" alt="" class="user-avatar-img">`
+          : `<div class="user-avatar-fallback">${escapeHtml(user.displayName.charAt(0).toUpperCase())}</div>`;
+      } catch (err) {
+        window.location.href = '/auth/login';
+      }
+    }
+
+    async function loadStatus() {
+      status = await api('/api/picker/admin/status');
+      state = status.activeSession;
+
+      renderAlerts();
+      renderSwitches();
+      renderUrls();
+      renderSession();
+
+      if (state) {
+        connectSocket(state.session.id);
+        loadActivities();
+      } else {
+        disconnectSocket();
+      }
+    }
+
+    async function refreshSession() {
+      const next = await api('/api/picker/admin/sessions/active');
+      const previousId = state?.session?.id;
+      state = next;
+
+      renderSession();
+
+      if (state && state.session.id !== previousId) connectSocket(state.session.id);
+      if (!state) disconnectSocket();
+      if (state) loadActivities();
+    }
+
+    async function loadActivities() {
+      if (!state) return;
+      try {
+        const activities = await api(`/api/picker/admin/sessions/${state.session.id}/activities?limit=60`);
+        const container = document.getElementById('activity-list');
+
+        if (activities.length === 0) {
+          container.innerHTML = '<p class="text-muted">Aucune activité</p>';
+          return;
+        }
+
+        container.innerHTML = activities.map(a => `
+          <div class="activity-row">
+            <span class="activity-icon">${a.icon}</span>
+            <div style="min-width: 0;">
+              <div class="activity-message">${a.message}</div>
+              ${a.subtitle ? `<div class="activity-sub">${escapeHtml(a.subtitle)}</div>` : ''}
+            </div>
+            <span class="activity-time">${a.timeStr}</span>
+          </div>
+        `).join('');
+      } catch (err) {
+        console.error('Erreur chargement activités:', err);
+      }
+    }
+
+    // ============================================
+    // RENDU
+    // ============================================
+
+    function renderAlerts() {
+      const container = document.getElementById('alerts');
+      const alerts = [];
+
+      if (!status.scopes.ok) {
+        alerts.push(`
+          <div class="alert warning">
+            <span class="alert-icon">🔑</span>
+            <div style="flex: 1;">
+              <div class="alert-title">Reconnecte ton compte Twitch</div>
+              <div class="alert-body">
+                Ton compte a été connecté avant l'arrivée de ce module : il manque
+                l'autorisation de lire ${escapeHtml(status.scopes.missing.join(', '))}.
+                Une reconnexion suffit, tes événements sont conservés.
+              </div>
+              <a href="/auth/login" class="btn btn-primary btn-sm mt-4">Reconnecter mon compte</a>
+            </div>
+          </div>
+        `);
+      }
+
+      const failed = Object.entries(status.eventsub.failed || {});
+      if (status.enabled && failed.length > 0) {
+        alerts.push(`
+          <div class="alert danger">
+            <span class="alert-icon">⚠️</span>
+            <div style="flex: 1;">
+              <div class="alert-title">Certains abonnements EventSub ont échoué</div>
+              <div class="alert-body">
+                ${failed.map(([type, message]) =>
+                  `<div><code>${escapeHtml(type)}</code> — ${escapeHtml(message)}</div>`
+                ).join('')}
+              </div>
+            </div>
+          </div>
+        `);
+      }
+
+      container.innerHTML = alerts.join('');
+    }
+
+    function renderSwitches() {
+      const enabledSwitch = document.getElementById('switch-enabled');
+      const autoSwitch = document.getElementById('switch-autostart');
+
+      enabledSwitch.classList.toggle('on', status.enabled);
+      enabledSwitch.classList.toggle('disabled', !status.scopes.ok);
+      autoSwitch.classList.toggle('on', status.autoStart);
+
+      const dot = document.getElementById('eventsub-dot');
+      if (!status.enabled) {
+        dot.className = 'status-dot';
+        dot.textContent = 'EventSub : module désactivé';
+      } else if (status.eventsub.connected && Object.keys(status.eventsub.failed).length === 0) {
+        dot.className = 'status-dot ok';
+        dot.textContent = `EventSub : ${status.eventsub.ok.length} abonnements actifs`;
+      } else {
+        dot.className = 'status-dot ko';
+        dot.textContent = status.eventsub.connected ? 'EventSub : partiellement actif' : 'EventSub : déconnecté';
+      }
+    }
+
+    function renderUrls() {
+      document.getElementById('url-overlay').value = `${status.baseUrl}/picker/overlay/${status.twitchLogin}`;
+      document.getElementById('url-live').value = `${status.baseUrl}/picker/live/${status.twitchLogin}`;
+    }
+
+    function renderSession() {
+      const zone = document.getElementById('session-zone');
+
+      if (!state) {
+        zone.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">🎯</div>
+            <h2 style="margin-bottom: 8px;">Aucune collecte en cours</h2>
+            <p class="text-muted mb-6">
+              ${status.enabled
+                ? 'Lance une prédiction sur Twitch pour ouvrir la collecte automatiquement, ou démarre-la à la main.'
+                : 'Active le module dans le panneau de droite pour commencer.'}
+            </p>
+            <button class="btn btn-primary btn-lg" onclick="startManualSession()">Démarrer une collecte</button>
+          </div>
+        `;
+        return;
+      }
+
+      const s = state.session;
+      const statusLabels = {
+        collecting: '<span style="color: var(--success);">🟢 Collecte ouverte</span>',
+        locked: '<span style="color: var(--warning);">🔒 Collecte verrouillée</span>',
+        ended: '<span style="color: var(--accent-primary);">🏁 Terminée</span>'
+      };
+
+      const actions = [];
+      if (s.status === 'collecting') {
+        actions.push('<button class="btn btn-warning" onclick="lockSession()">🔒 Verrouiller</button>');
+      }
+      if (s.status === 'locked') {
+        actions.push('<button class="btn btn-success" onclick="reopenSession()">🔓 Rouvrir</button>');
+      }
+      if (s.status !== 'ended') {
+        actions.push('<button class="btn btn-primary" onclick="endSession()">🏁 Terminer et afficher le récap</button>');
+        actions.push('<button class="btn btn-danger btn-sm" onclick="clearNumbers()">🗑️ Vider les numéros</button>');
+      }
+
+      const cells = [...state.numbers]
+        .sort((a, b) => a.number - b.number)
+        .map(n => `
+          <div class="number-cell">
+            ${s.status !== 'ended'
+              ? `<button class="number-cell-release" title="Libérer ce numéro" onclick="releaseNumber(${n.number}, '${escapeHtml(n.user).replace(/'/g, "\\'")}')">✕</button>`
+              : ''}
+            <span class="number-cell-value">${n.number}</span>
+            <span class="number-cell-user">${escapeHtml(n.user)}</span>
+          </div>
+        `).join('');
+
+      zone.innerHTML = `
+        <div class="stats-bar" style="margin-bottom: 16px;">
+          <div class="stat-item">
+            <span class="stat-label">Numéros pris</span>
+            <span class="stat-value accent">${state.stats.total}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Participants</span>
+            <span class="stat-value success">${state.stats.participants}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Disponibles</span>
+            <span class="stat-value">${state.stats.available}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Remplissage</span>
+            <span class="stat-value warning">${state.stats.fillPercent}%</span>
+          </div>
+        </div>
+
+        <div class="card mb-4">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">${escapeHtml(s.predictionTitle || s.name)}</h2>
+              <p class="card-subtitle">${statusLabels[s.status] || s.status} — plage ${s.minNumber}–${s.maxNumber}${s.onePerUser ? ' — 1 numéro par viewer' : ''}</p>
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px;">${actions.join('')}</div>
+        </div>
+
+        <div class="card mb-4">
+          <div class="panel-title">Réglages de la collecte</div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end;">
+            <div>
+              <label class="form-label">Nom</label>
+              <input class="form-input" id="set-name" value="${escapeHtml(s.name)}">
+            </div>
+            <div>
+              <label class="form-label">Min</label>
+              <input class="form-input" id="set-min" type="number" value="${s.minNumber}">
+            </div>
+            <div>
+              <label class="form-label">Max</label>
+              <input class="form-input" id="set-max" type="number" value="${s.maxNumber}">
+            </div>
+            <div>
+              <label class="form-label">1 numéro / viewer</label>
+              <select class="form-input" id="set-one-per-user">
+                <option value="1" ${s.onePerUser ? 'selected' : ''}>Oui</option>
+                <option value="0" ${!s.onePerUser ? 'selected' : ''}>Non</option>
+              </select>
+            </div>
+            <button class="btn btn-secondary" onclick="saveSettings()">Enregistrer</button>
+          </div>
+        </div>
+
+        <div class="card" style="padding: 20px;">
+          <div class="panel-title">Numéros réservés (${state.stats.total})</div>
+          ${state.numbers.length > 0
+            ? `<div class="numbers-grid">${cells}</div>`
+            : '<p class="text-muted">Personne n\'a encore envoyé de numéro.</p>'}
+        </div>
+      `;
+    }
+
+    // ============================================
+    // ACTIONS — MODULE
+    // ============================================
+
+    async function toggleEnabled() {
+      if (!status.scopes.ok) {
+        Dialog.warning('Reconnecte ton compte Twitch pour autoriser la lecture des prédictions et du chat.');
+        return;
+      }
+
+      try {
+        const result = await api('/api/picker/admin/enable', {
+          method: 'POST',
+          body: JSON.stringify({ enabled: !status.enabled })
+        });
+        toast(result.enabled ? '✅ Module activé' : 'Module désactivé', result.enabled ? 'success' : 'info');
+        await loadStatus();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function toggleAutoStart() {
+      try {
+        const result = await api('/api/picker/admin/auto-start', {
+          method: 'POST',
+          body: JSON.stringify({ autoStart: !status.autoStart })
+        });
+        status.autoStart = result.autoStart;
+        renderSwitches();
+        toast(result.autoStart ? '✅ Démarrage auto activé' : 'Démarrage auto désactivé');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function reconnectEventSub() {
+      try {
+        await api('/api/picker/admin/reconnect', { method: 'POST' });
+        toast('🔄 Abonnements relancés', 'success');
+        // Twitch met un instant à confirmer les subscriptions
+        setTimeout(loadStatus, 1200);
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    // ============================================
+    // ACTIONS — SESSION
+    // ============================================
+
+    async function startManualSession() {
+      try {
+        await api('/api/picker/admin/sessions', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: `Collecte ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`,
+            minNumber: status.defaults.minNumber,
+            maxNumber: status.defaults.maxNumber
+          })
+        });
+        toast('🚀 Collecte lancée !', 'success');
+        await refreshSession();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function lockSession() {
+      try {
+        await api(`/api/picker/admin/sessions/${state.session.id}/lock`, { method: 'POST' });
+        toast('🔒 Collecte verrouillée');
+        await refreshSession();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function reopenSession() {
+      try {
+        await api(`/api/picker/admin/sessions/${state.session.id}/reopen`, { method: 'POST' });
+        toast('🔓 Collecte rouverte', 'success');
+        await refreshSession();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function endSession() {
+      const confirmed = await Dialog.confirm(
+        'Terminer la collecte ? Le récap final s\'affichera sur l\'overlay.',
+        '🏁'
+      );
+      if (!confirmed) return;
+
+      try {
+        await api(`/api/picker/admin/sessions/${state.session.id}/end`, { method: 'POST' });
+        toast('🏁 Session terminée', 'success');
+        await refreshSession();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function clearNumbers() {
+      const confirmed = await Dialog.danger(
+        'Vider tous les numéros de cette collecte ? Les viewers pourront les reprendre.',
+        'Tout vider'
+      );
+      if (!confirmed) return;
+
+      try {
+        const result = await api(`/api/picker/admin/sessions/${state.session.id}/clear`, { method: 'POST' });
+        toast(`🗑️ ${result.removed} numéros libérés`);
+        await refreshSession();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function releaseNumber(number, user) {
+      const confirmed = await Dialog.danger(`Libérer le numéro ${number} (${user}) ?`, 'Libérer');
+      if (!confirmed) return;
+
+      try {
+        await api(`/api/picker/admin/sessions/${state.session.id}/numbers/${number}`, { method: 'DELETE' });
+        toast(`Numéro ${number} libéré`);
+        await refreshSession();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function saveSettings() {
+      try {
+        await api(`/api/picker/admin/sessions/${state.session.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: document.getElementById('set-name').value,
+            minNumber: parseInt(document.getElementById('set-min').value),
+            maxNumber: parseInt(document.getElementById('set-max').value),
+            onePerUser: document.getElementById('set-one-per-user').value === '1'
+          })
+        });
+        toast('✅ Réglages enregistrés', 'success');
+        await refreshSession();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    // ============================================
+    // SIMULATION
+    // ============================================
+
+    async function simulate() {
+      if (!state) return toast('Aucune collecte en cours', 'warning');
+
+      const number = parseInt(document.getElementById('sim-number').value);
+      if (!Number.isInteger(number)) return toast('Entre un numéro', 'warning');
+
+      await sendSimulated(number, document.getElementById('sim-username').value);
+      document.getElementById('sim-number').value = '';
+    }
+
+    async function simulateBurst() {
+      if (!state) return toast('Aucune collecte en cours', 'warning');
+
+      const s = state.session;
+      const names = ['xKillerDu93', 'MangaLover_', 'CroissantGaming', 'BaguetteRoyale',
+                     'PixelMaster42', 'LunaNova_', 'ZephyrWind', 'CookieMonstre',
+                     'ShadowHunterX', 'JeanMichelJeux'];
+
+      for (let i = 0; i < 10; i++) {
+        const number = s.minNumber + Math.floor(Math.random() * (s.maxNumber - s.minNumber + 1));
+        await sendSimulated(number, names[i % names.length]);
+        // Laisser respirer l'overlay entre deux envois
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    }
+
+    async function sendSimulated(number, username) {
+      try {
+        const result = await api(`/api/picker/admin/sessions/${state.session.id}/simulate`, {
+          method: 'POST',
+          body: JSON.stringify({ number, username })
+        });
+
+        if (result.result.type === 'rejected') {
+          toast(`#${number} refusé (${result.result.reason})`, 'warning');
+        }
+        state = result.state;
+        renderSession();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    function copyUrl(id) {
+      const input = document.getElementById(id);
+      navigator.clipboard.writeText(input.value)
+        .then(() => toast('📋 Lien copié', 'success'))
+        .catch(() => {
+          input.select();
+          toast('Sélectionne et copie le lien', 'warning');
+        });
+    }
+
+    // ============================================
+    // TEMPS RÉEL
+    // ============================================
+
+    function connectSocket(sessionId) {
+      if (ws && ws.sessionId === sessionId) return;
+      disconnectSocket();
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws?topic=${encodeURIComponent(`picker:${sessionId}`)}`);
+      ws.sessionId = sessionId;
+
+      ws.onmessage = (raw) => {
+        const message = JSON.parse(raw.data);
+        // Les messages "picker_number" imbriquent l'état sous data.state
+        const next = message.data?.state || message.data;
+        if (next?.session) {
+          state = next;
+          renderSession();
+        }
+        loadActivities();
+      };
+
+      ws.onclose = () => {
+        const closedId = ws?.sessionId;
+        ws = null;
+        if (state && state.session.id === closedId) setTimeout(() => connectSocket(closedId), 3000);
+      };
+    }
+
+    function disconnectSocket() {
+      if (ws) {
+        ws.onclose = null;
+        ws.close();
+        ws = null;
+      }
+    }
+
+    // Filet de sécurité : détecte une session ouverte par une prédiction
+    setInterval(() => {
+      refreshSession().catch(err => console.error('Erreur refresh:', err));
+    }, 8000);
+
+    loadUser();
+    loadStatus().catch(err => {
+      console.error(err);
+      toast(`❌ ${err.message}`, 'error');
+    });
+  </script>
+</body>
+</html>

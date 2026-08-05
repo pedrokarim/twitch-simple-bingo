@@ -11,6 +11,25 @@ Ce guide t'explique comment configurer l'API Twitch pour utiliser Twitch Simple 
 3. [Tester en local](#3-tester-en-local)
 4. [Configurer EventSub (production)](#4-configurer-eventsub-production)
 5. [Créer la récompense de points de chaîne](#5-créer-la-récompense-de-points-de-chaîne)
+6. [Module Number Picker (prédictions + chat)](#6-module-number-picker-prédictions--chat)
+
+---
+
+## ⚡ Scopes demandés
+
+L'application demande ces autorisations lors de la connexion Twitch :
+
+| Scope | Module | À quoi il sert |
+|-------|--------|----------------|
+| `channel:read:redemptions` | Bingo | Détecter l'utilisation d'une récompense |
+| `channel:manage:redemptions` | Bingo | Répondre à une récompense (fallback whisper) |
+| `user:manage:whispers` | Bingo | Envoyer le lien de claim en message privé |
+| `channel:read:predictions` | Picker | Détecter le début/verrouillage/fin d'une prédiction |
+| `user:read:chat` | Picker | Lire les messages du chat pour y trouver les numéros |
+
+> **Compte connecté avant l'ajout du module Picker ?** Les deux derniers scopes
+> manquent à ton token. Le dashboard `/picker` affiche une bannière avec un
+> bouton de reconnexion. Tes événements et ton historique sont conservés.
 
 ---
 
@@ -257,7 +276,72 @@ L'option **"Skip Reward Requests Queue"** est recommandée car le système gère
 
 ---
 
+## 6. Module Number Picker (prédictions + chat)
+
+Le module Picker n'a **aucune récompense à créer** : il se déclenche sur les
+prédictions Twitch et lit le chat.
+
+### Activer le module
+
+1. Va sur **`/picker`** (bouton « 🎯 Module Picker » depuis le dashboard bingo)
+2. Si une bannière demande une reconnexion, clique dessus : c'est que ton token
+   date d'avant l'ajout du module
+3. Active l'interrupteur **Number Picker** dans le panneau de droite
+4. La pastille **EventSub** passe au vert quand les 4 abonnements sont créés
+
+### Les abonnements EventSub créés
+
+Le module ouvre **une seule connexion WebSocket** par streamer, partagée avec le
+module bingo. Aucun webhook, aucune URL publique à configurer.
+
+| Type | Rôle |
+|------|------|
+| `channel.prediction.begin` | Ouvre la collecte |
+| `channel.prediction.lock` | Ferme la collecte |
+| `channel.prediction.end` | Termine la session et affiche le récap |
+| `channel.chat.message` | Récupère les numéros envoyés dans le chat |
+
+### Utilisation en live
+
+1. Ajoute l'overlay dans OBS : **Browser Source** →
+   `https://ton-domaine.com/picker/overlay/ton_pseudo`
+   (fond transparent, 1920×1080 recommandé)
+2. Lance une prédiction sur ta chaîne — la collecte s'ouvre toute seule
+3. Les viewers écrivent **uniquement un numéro** dans le chat (`42`, pas
+   « je prends 42 »). Premier arrivé, premier servi.
+4. Quand la prédiction se verrouille, la collecte se ferme
+5. À la résolution de la prédiction, le récap final s'affiche
+
+### Paramètres d'URL de l'overlay
+
+| Paramètre | Effet |
+|-----------|-------|
+| `?preview` | Affiche un fond visible (pour tester hors OBS) |
+| `?compact` | Réduit le bandeau et la liste pour les petites sources |
+
+### Tester sans viewers
+
+Le panneau **🧪 Simulation** du dashboard `/picker` envoie de faux messages de
+chat. Le bouton **🎲 ×10** balance une rafale de 10 numéros aléatoires, ce qui
+permet de voir les animations et les doublons sans lancer de stream.
+
+### Sans prédiction
+
+Si tu préfères garder la main, désactive **Démarrage auto** et utilise le bouton
+**Démarrer une collecte** du dashboard.
+
+---
+
 ## 🔧 Dépannage
+
+### Le module Picker ne réagit pas au chat
+
+- Vérifie la pastille **EventSub** du dashboard `/picker` : si un abonnement a
+  échoué, le message d'erreur exact de Twitch s'affiche dans une bannière rouge
+- L'erreur `missing scope` signifie qu'il faut se reconnecter (bouton dans la
+  bannière jaune)
+- Le bouton **🔄 Relancer EventSub** recrée les abonnements sans redémarrer le
+  serveur
 
 ### "Invalid redirect URI"
 
@@ -307,4 +391,12 @@ twitch event trigger channel.channel_points_custom_reward_redemption.add \
 - [ ] Subscription EventSub créée et vérifiée
 - [ ] Récompense de points de chaîne créée
 - [ ] Test de bout en bout effectué
+
+### Module Number Picker
+
+- [ ] Compte reconnecté avec les scopes `channel:read:predictions` et `user:read:chat`
+- [ ] Module activé sur `/picker` (pastille EventSub verte)
+- [ ] Overlay ajouté dans OBS (`/picker/overlay/ton_pseudo`)
+- [ ] Rafale de simulation testée depuis le dashboard
+- [ ] Prédiction de test lancée sur la chaîne
 

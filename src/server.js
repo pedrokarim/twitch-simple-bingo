@@ -10,6 +10,7 @@ import './database.js'; // Initialise la DB
 import { sessionMiddleware } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import apiRoutes from './routes/api.js';
+import pickerRoutes from './routes/picker.js';
 import eventsubRoutes from './routes/eventsub.js';
 import * as eventsubService from './services/eventsub-ws.js';
 
@@ -24,32 +25,58 @@ const server = createServer(app);
 
 const wss = new WebSocketServer({ server, path: '/ws' });
 
-// Map des clients par eventId
-const eventClients = new Map();
+/**
+ * Clients groupés par topic.
+ *
+ * Topics utilisés :
+ *   event:<id>            — grille d'un événement bingo
+ *   picker:<sessionId>    — session du module Number Picker
+ *   picker-channel:<login> — chaîne d'un streamer, pour être prévenu de
+ *                            l'ouverture d'une nouvelle session picker
+ *
+ * @type {Map<string, Set<import('ws').WebSocket>>}
+ */
+const topicClients = new Map();
+
+/**
+ * Normalise une clé de broadcast en topic
+ *
+ * Les appels historiques passent un ID d'événement bingo brut (nombre ou
+ * chaîne numérique) : on les mappe sur le topic "event:<id>".
+ *
+ * @param {string|number} key
+ * @returns {string}
+ */
+function toTopic(key) {
+  const str = String(key);
+  return /^\d+$/.test(str) ? `event:${str}` : str;
+}
 
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const eventId = url.searchParams.get('eventId');
+  const rawTopic = url.searchParams.get('topic');
 
-  if (!eventId) {
-    ws.close(1008, 'eventId requis');
+  const topic = rawTopic ? rawTopic : (eventId ? `event:${eventId}` : null);
+
+  if (!topic) {
+    ws.close(1008, 'topic ou eventId requis');
     return;
   }
 
-  // Ajouter le client à la liste de l'événement
-  if (!eventClients.has(eventId)) {
-    eventClients.set(eventId, new Set());
+  if (!topicClients.has(topic)) {
+    topicClients.set(topic, new Set());
   }
-  eventClients.get(eventId).add(ws);
+  topicClients.get(topic).add(ws);
 
-  console.log(`WS: Client connecté à l'événement ${eventId}`);
+  console.log(`WS: Client connecté au topic ${topic}`);
 
   ws.on('close', () => {
-    const clients = eventClients.get(eventId);
+    const clients = topicClients.get(topic);
     if (clients) {
       clients.delete(ws);
       if (clients.size === 0) {
-        eventClients.delete(eventId);
+        topicClients.delete(topic);
       }
     }
   });
@@ -59,9 +86,14 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-// Fonction de broadcast pour notifier les clients d'un événement
-function broadcast(eventId, message) {
-  const clients = eventClients.get(String(eventId));
+/**
+ * Diffuse un message à tous les clients d'un topic
+ *
+ * @param {string|number} key - Topic, ou ID d'événement bingo (compatibilité)
+ * @param {Object} message - Message JSON à envoyer
+ */
+function broadcast(key, message) {
+  const clients = topicClients.get(toTopic(key));
   if (!clients) return;
 
   const payload = JSON.stringify(message);
@@ -99,6 +131,9 @@ app.use('/auth', authRoutes);
 // API
 app.use('/api', apiRoutes);
 
+// API du module Number Picker
+app.use('/api/picker', pickerRoutes);
+
 // EventSub webhooks
 app.use('/eventsub', eventsubRoutes);
 
@@ -125,6 +160,26 @@ app.get('/live/:twitchLogin', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'live.html'));
 });
 
+// ---- Module Number Picker ----
+
+// Dashboard de contrôle (nécessite auth)
+app.get('/picker', (req, res) => {
+  if (!req.streamer) {
+    return res.redirect('/auth/login');
+  }
+  res.sendFile(path.join(__dirname, '..', 'public', 'picker-dashboard.html'));
+});
+
+// Page live publique
+app.get('/picker/live/:twitchLogin', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'picker-live.html'));
+});
+
+// Overlay transparent pour OBS (Browser Source)
+app.get('/picker/overlay/:twitchLogin', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'picker-overlay.html'));
+});
+
 // Page d'accueil
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
@@ -145,6 +200,7 @@ server.listen(config.port, () => {
 ║  • Accueil:    ${(config.baseUrl + '/').padEnd(38)}║
 ║  • Dashboard:  ${(config.baseUrl + '/dashboard').padEnd(38)}║
 ║  • Grille:     ${(config.baseUrl + '/event/:id').padEnd(38)}║
+║  • Picker:     ${(config.baseUrl + '/picker').padEnd(38)}║
 ║                                                       ║
 ║  API:                                                 ║
 ║  • Auth:       /auth/login                            ║

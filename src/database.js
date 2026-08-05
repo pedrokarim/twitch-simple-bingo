@@ -126,8 +126,61 @@ db.exec(`
     FOREIGN KEY (event_id) REFERENCES events(id)
   );
 
+  -- ============================================
+  -- MODULE NUMBER PICKER
+  -- Une prédiction Twitch ouvre une session : les viewers postent un numéro
+  -- seul dans le chat et le premier arrivé le réserve.
+  -- ============================================
+
+  -- Sessions de picking (une par prédiction, ou lancée à la main)
+  CREATE TABLE IF NOT EXISTS picker_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    streamer_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'collecting',
+    prediction_id TEXT,
+    prediction_title TEXT,
+    min_number INTEGER NOT NULL DEFAULT 1,
+    max_number INTEGER NOT NULL DEFAULT 100,
+    one_per_user INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER DEFAULT (unixepoch()),
+    locked_at INTEGER,
+    ended_at INTEGER,
+    FOREIGN KEY (streamer_id) REFERENCES streamers(id)
+  );
+
+  -- Numéros réservés pendant une session
+  CREATE TABLE IF NOT EXISTS picker_numbers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    number INTEGER NOT NULL,
+    twitch_id TEXT NOT NULL,
+    twitch_login TEXT NOT NULL,
+    twitch_name TEXT NOT NULL,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (session_id) REFERENCES picker_sessions(id),
+    UNIQUE(session_id, number)
+  );
+
+  -- Journal d'activité du module picker
+  CREATE TABLE IF NOT EXISTS picker_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    twitch_id TEXT,
+    twitch_name TEXT,
+    number INTEGER,
+    details TEXT,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (session_id) REFERENCES picker_sessions(id)
+  );
+
   -- Index pour les recherches fréquentes
   CREATE INDEX IF NOT EXISTS idx_activity_event ON activity_logs(event_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_picker_sessions_streamer ON picker_sessions(streamer_id, status);
+  CREATE INDEX IF NOT EXISTS idx_picker_numbers_session ON picker_numbers(session_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_picker_numbers_user ON picker_numbers(session_id, twitch_id);
+  CREATE INDEX IF NOT EXISTS idx_picker_activity_session ON picker_activity(session_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_claims_event_status ON claims(event_id, status);
   CREATE INDEX IF NOT EXISTS idx_claims_token ON claims(claim_token);
   CREATE INDEX IF NOT EXISTS idx_claims_twitch_id ON claims(event_id, twitch_id);
@@ -170,6 +223,25 @@ try {
 try {
   db.exec(`ALTER TABLE events ADD COLUMN auto_confirm INTEGER NOT NULL DEFAULT 0`);
   console.log('✓ Migration: colonne auto_confirm ajoutée');
+} catch (e) { }
+
+// --- Module Number Picker ---
+
+try {
+  db.exec(`ALTER TABLE streamers ADD COLUMN picker_enabled INTEGER NOT NULL DEFAULT 0`);
+  console.log('✓ Migration: colonne picker_enabled ajoutée');
+} catch (e) { }
+
+try {
+  db.exec(`ALTER TABLE streamers ADD COLUMN picker_auto_start INTEGER NOT NULL DEFAULT 1`);
+  console.log('✓ Migration: colonne picker_auto_start ajoutée');
+} catch (e) { }
+
+// Scopes réellement accordés par le streamer lors de son dernier OAuth.
+// Sert à détecter les comptes connectés avant l'ajout du module picker.
+try {
+  db.exec(`ALTER TABLE streamers ADD COLUMN granted_scopes TEXT`);
+  console.log('✓ Migration: colonne granted_scopes ajoutée');
 } catch (e) { }
 
 console.log('✓ Base de données initialisée');

@@ -8,6 +8,70 @@
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <style>
+    /* Sélecteur des deux modules du site */
+    .modules-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .module-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+    }
+    .module-card:hover {
+      transform: translateY(-6px);
+      border-color: var(--border-accent);
+      box-shadow: var(--shadow-md), 0 0 40px var(--accent-glow);
+    }
+
+    .module-icon {
+      font-size: 2.6rem;
+      line-height: 1;
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .module-card:hover .module-icon { transform: scale(1.15) rotate(-8deg); }
+
+    .module-title { font-size: 1.35rem; font-weight: 700; }
+    .module-desc { font-size: 0.92rem; }
+
+    .module-points {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 4px 0 8px;
+      flex: 1;
+    }
+    .module-points li {
+      position: relative;
+      padding-left: 22px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+    .module-points li::before {
+      content: '✦';
+      position: absolute;
+      left: 0;
+      color: var(--accent-primary);
+    }
+
+    .step-badge {
+      background: var(--accent-primary);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .step-badge.success { background: var(--success); color: var(--bg-primary); }
+  </style>
 </head>
 <body>
   <div class="page">
@@ -29,22 +93,62 @@
           Le <span id="bingo-word">Bingo</span> pour<br>ta communauté Twitch
         </h1>
         <p class="hero-subtitle">
-          Utilise les points de chaîne pour distribuer des numéros, 
+          Utilise les points de chaîne pour distribuer des numéros,
           et tire au sort un gagnant en direct. Simple, fun, et en temps réel.
         </p>
         <div class="hero-actions" id="hero-actions">
           <a href="/auth/login" class="btn btn-primary btn-lg">
             Commencer maintenant
           </a>
-          <a href="#how-it-works" class="btn btn-secondary btn-lg">
-            Comment ça marche ?
+          <a href="#modules" class="btn btn-secondary btn-lg">
+            Voir les modules
           </a>
+        </div>
+      </section>
+
+      <!-- Les deux modules du site -->
+      <section id="modules" style="padding: 40px 0 20px;">
+        <h2 style="text-align: center; font-size: 1.8rem; margin-bottom: 8px;">Deux modules, un seul compte</h2>
+        <p class="text-muted" style="text-align: center; margin-bottom: 32px;">
+          Connecte ta chaîne une fois, active ce dont tu as besoin.
+        </p>
+
+        <div class="modules-grid">
+          <div class="card module-card">
+            <div class="module-icon">🎲</div>
+            <h3 class="module-title">Bingo</h3>
+            <p class="text-muted module-desc">
+              Les viewers dépensent leurs points de chaîne pour recevoir un numéro,
+              confirment leur place via un lien, et tu révèles les cases gagnantes en direct.
+            </p>
+            <ul class="module-points">
+              <li>Déclenché par une récompense de points de chaîne</li>
+              <li>Numéros attribués au hasard et confirmés par lien</li>
+              <li>Révélation case par case avec effet de reveal</li>
+            </ul>
+            <a href="#how-it-works" class="btn btn-secondary" style="width: 100%;">Comment ça marche ?</a>
+          </div>
+
+          <div class="card module-card">
+            <div class="module-icon">🎯</div>
+            <h3 class="module-title">Number Picker</h3>
+            <p class="text-muted module-desc">
+              Tu lances une prédiction, la collecte s'ouvre toute seule. Les viewers
+              écrivent un numéro dans le chat et le premier arrivé le réserve.
+            </p>
+            <ul class="module-points">
+              <li>Déclenché automatiquement par une prédiction Twitch</li>
+              <li>Premier arrivé, premier servi — doublons refusés en direct</li>
+              <li>Overlay OBS animé : bulles, séries, jalons, récap final</li>
+            </ul>
+            <a href="#picker-how" class="btn btn-secondary" style="width: 100%;">Comment ça marche ?</a>
+          </div>
         </div>
       </section>
 
       <section id="how-it-works" style="padding: 60px 0;">
         <div class="card" style="max-width: 800px; margin-left: auto; margin-right: auto; width: 100%;">
-          <h2 class="card-title mb-6">Comment ça marche ?</h2>
+          <h2 class="card-title mb-6">🎲 Bingo — comment ça marche ?</h2>
           
           <div style="display: grid; gap: 24px;">
             <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
@@ -76,6 +180,46 @@
               <div>
                 <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Tire le gagnant !</h3>
                 <p class="text-muted">Ferme l'événement et lance le tirage. Le numéro gagnant s'affiche avec effet de reveal.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="picker-how" style="padding: 20px 0 60px;">
+        <div class="card" style="max-width: 800px; margin-left: auto; margin-right: auto; width: 100%;">
+          <h2 class="card-title mb-6">🎯 Number Picker — comment ça marche ?</h2>
+
+          <div style="display: grid; gap: 24px;">
+            <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
+              <div class="step-badge w-10 h-10 md:w-12 md:h-12">1</div>
+              <div>
+                <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Tu lances une prédiction</h3>
+                <p class="text-muted">Aucune manip' à faire : la collecte s'ouvre automatiquement sur ta chaîne.</p>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
+              <div class="step-badge w-10 h-10 md:w-12 md:h-12">2</div>
+              <div>
+                <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Le chat envoie des numéros</h3>
+                <p class="text-muted">Un message contenant uniquement un numéro suffit. Le premier arrivé le réserve.</p>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
+              <div class="step-badge w-10 h-10 md:w-12 md:h-12">3</div>
+              <div>
+                <h3 style="font-size: 1.1rem; margin-bottom: 4px;">L'overlay s'anime en direct</h3>
+                <p class="text-muted">Chaque numéro pop à l'écran puis va se ranger. Les doublons tremblent en rouge.</p>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 16px; align-items: flex-start;" class="flex-col md:flex-row md:items-start md:text-left items-center text-center">
+              <div class="step-badge success w-10 h-10 md:w-12 md:h-12">4</div>
+              <div>
+                <h3 style="font-size: 1.1rem; margin-bottom: 4px;">La prédiction se verrouille</h3>
+                <p class="text-muted">La collecte se ferme, et à la résolution le récap final s'affiche avec les confettis.</p>
               </div>
             </div>
           </div>
@@ -140,7 +284,8 @@
             ? `<img src="${user.profileImageUrl}" alt="${user.displayName}" class="user-avatar-img">`
             : `<div class="user-avatar-fallback">${user.displayName.charAt(0).toUpperCase()}</div>`;
           nav.innerHTML = `
-            <a href="/dashboard" class="btn btn-secondary text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">Dashboard</a>
+            <a href="/dashboard" class="btn btn-secondary text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">🎲 Bingo</a>
+            <a href="/picker" class="btn btn-secondary text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">🎯 Picker</a>
             <div class="user-info flex items-center gap-2 md:gap-3 px-2 md:px-4 py-1 md:py-2">
               <div class="user-avatar w-6 h-6 md:w-8 md:h-8">${avatarHtml}</div>
               <span class="user-name text-xs md:text-sm">${user.displayName}</span>
@@ -151,10 +296,10 @@
           // Mettre à jour le hero
           heroActions.innerHTML = `
             <a href="/dashboard" class="btn btn-primary btn-lg">
-              Accéder au Dashboard
+              🎲 Dashboard Bingo
             </a>
-            <a href="#how-it-works" class="btn btn-secondary btn-lg">
-              Comment ça marche ?
+            <a href="/picker" class="btn btn-primary btn-lg">
+              🎯 Dashboard Picker
             </a>
           `;
         } else {
