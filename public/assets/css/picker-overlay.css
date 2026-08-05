@@ -458,6 +458,91 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
 }
 
 /* ============================================
+   RÉVÉLATION DU GAGNANT
+   ============================================ */
+
+#winner {
+  display: none;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 64px;
+  border-radius: 28px;
+  background: rgba(8, 6, 16, 0.92);
+  border: 2px solid var(--picker-accent);
+  box-shadow: 0 0 80px var(--picker-accent-soft), 0 24px 80px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(16px);
+  z-index: 320;
+  animation: popIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+#winner.active { display: flex; }
+
+.winner-crown {
+  font-size: 48px;
+  line-height: 1;
+  margin-bottom: 8px;
+  animation: bob 2.2s ease-in-out infinite;
+}
+
+.winner-kicker {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  color: var(--picker-accent);
+  margin-bottom: 12px;
+}
+
+.winner-number {
+  font-size: 96px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 40px var(--picker-accent-soft);
+}
+
+.winner-user {
+  font-size: 24px;
+  font-weight: 700;
+  margin-top: 10px;
+  color: var(--picker-success);
+  max-width: 420px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Arrêt de la roulette : la carte prend les couleurs de la victoire */
+#winner.locked-in {
+  border-color: var(--picker-success);
+  box-shadow: 0 0 100px rgba(0, 245, 147, 0.45), 0 24px 80px rgba(0, 0, 0, 0.6);
+}
+#winner.locked-in .winner-number {
+  color: var(--picker-success);
+  text-shadow: 0 0 50px rgba(0, 245, 147, 0.6);
+}
+
+/* Halo tournant derrière la carte une fois le gagnant figé */
+#winner.locked-in::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 30px;
+  background: conic-gradient(from 0deg, transparent, var(--picker-success), transparent 40%);
+  z-index: -1;
+  animation: spinHalo 2.5s linear infinite;
+}
+
+@keyframes spinHalo {
+  to { transform: rotate(360deg); }
+}
+
+/* ============================================
    RÉCAP FINAL
    ============================================ */
 
@@ -562,6 +647,43 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
   padding: 20px;
   color: rgba(255, 255, 255, 0.55);
 }
+
+/* Bandeau gagnant en tête du récap */
+.recap-winner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(0, 245, 147, 0.22), rgba(0, 245, 147, 0.06));
+  border: 1px solid var(--picker-success);
+  box-shadow: 0 0 30px rgba(0, 245, 147, 0.25);
+}
+
+.recap-winner-crown { font-size: 26px; line-height: 1; }
+
+.recap-winner-num {
+  font-size: 30px;
+  font-weight: 900;
+  color: var(--picker-success);
+  line-height: 1;
+}
+
+.recap-winner-user {
+  font-size: 17px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recap-entry.is-winner {
+  background: rgba(0, 245, 147, 0.16);
+  border: 1px solid rgba(0, 245, 147, 0.5);
+}
+.recap-entry.is-winner .recap-num { color: var(--picker-success); }
 
 @keyframes recapIn {
   from { transform: translateY(14px) scale(0.94); opacity: 0; }

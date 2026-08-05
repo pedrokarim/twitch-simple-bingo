@@ -295,14 +295,63 @@ router.post('/admin/sessions/:sessionId/reopen', requireAuth, (req, res) => {
 
 /**
  * Termine la session et déclenche le récap sur les overlays
+ *
+ * Accepte un winningNumber optionnel : le gagnant part alors dans le même
+ * broadcast que le récap, sans état intermédiaire visible à l'écran.
  */
 router.post('/admin/sessions/:sessionId/end', requireAuth, (req, res) => {
   const session = loadOwnedSession(req, res);
   if (!session) return;
 
   try {
-    pickerService.endSession(session.id);
+    const winningNumber = req.body?.winningNumber;
+    pickerService.endSession(session.id, {
+      winningNumber: winningNumber == null || winningNumber === '' ? null : parseInt(winningNumber)
+    });
     broadcastState(req, session.id, 'picker_ended');
+    res.json(pickerService.getSessionState(session.id));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/**
+ * Désigne le numéro gagnant
+ *
+ * `random: true` tire au sort parmi les numéros réservés.
+ */
+router.post('/admin/sessions/:sessionId/winner', requireAuth, (req, res) => {
+  const session = loadOwnedSession(req, res);
+  if (!session) return;
+
+  try {
+    if (req.body?.random) {
+      pickerService.drawRandomWinner(session.id);
+    } else {
+      const number = parseInt(req.body?.number);
+      if (!Number.isInteger(number)) {
+        return res.status(400).json({ error: 'Numéro invalide' });
+      }
+      pickerService.declareWinner(session.id, number);
+    }
+
+    broadcastState(req, session.id, 'picker_winner_declared');
+    res.json(pickerService.getSessionState(session.id));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/**
+ * Retire le gagnant désigné
+ */
+router.delete('/admin/sessions/:sessionId/winner', requireAuth, (req, res) => {
+  const session = loadOwnedSession(req, res);
+  if (!session) return;
+
+  try {
+    pickerService.clearWinner(session.id);
+    broadcastState(req, session.id, 'picker_winner_cleared');
     res.json(pickerService.getSessionState(session.id));
   } catch (err) {
     res.status(400).json({ error: err.message });

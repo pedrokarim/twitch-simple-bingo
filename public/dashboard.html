@@ -5,12 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard — Twitch Simple Bingo</title>
   <link rel="stylesheet" href="/assets/css/styles.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
   <link rel="stylesheet" href="/assets/css/dialog.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <script src="/assets/js/dialog.js"></script>
+  <script src="/assets/js/modules.js"></script>
+  <script src="/assets/js/url-state.js"></script>
+  <script src="/assets/js/select.js"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
   <style>
     .dashboard-layout {
@@ -250,8 +254,8 @@
           <div class="logo-icon">🎲</div>
           <div class="logo-text">Simple<span>Bingo</span></div>
         </a>
+        <div id="module-nav"></div>
         <div class="nav">
-          <a href="/picker" class="btn btn-secondary btn-sm">🎯 Module Picker</a>
           <div class="user-info">
             <div class="user-avatar" id="user-avatar"></div>
             <span class="user-name" id="user-name">...</span>
@@ -261,14 +265,14 @@
       </div>
     </header>
 
-    <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('current')">Événement actuel</button>
-      <button class="tab-btn" onclick="switchTab('activities')">📋 Activités</button>
-      <button class="tab-btn" onclick="switchTab('history')">Historique</button>
+    <div class="tabs-bar" data-tabs>
+      <button class="tab-button" data-tab="current">🎲 Événement actuel</button>
+      <button class="tab-button" data-tab="activities">📋 Activités</button>
+      <button class="tab-button" data-tab="history">📚 Historique</button>
     </div>
 
     <!-- Tab: Événement actuel -->
-    <div id="tab-current" class="tab-content active">
+    <div id="tab-current" class="tab-panel" data-tab-panel="current">
       <div id="no-event" class="hidden" style="padding: 80px 24px; text-align: center;">
         <div style="font-size: 5rem; margin-bottom: 24px;">🎲</div>
         <h2 style="margin-bottom: 8px;">Pas d'événement en cours</h2>
@@ -370,7 +374,7 @@
     </div>
 
     <!-- Tab: Activités -->
-    <div id="tab-activities" class="tab-content" style="padding: 24px;">
+    <div id="tab-activities" class="tab-panel" data-tab-panel="activities" style="padding: 24px;">
       <div class="card" style="max-width: 900px; margin: 0 auto;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
           <h2 class="card-title" style="margin: 0;">Activités récentes</h2>
@@ -381,9 +385,14 @@
     </div>
 
     <!-- Tab: Historique -->
-    <div id="tab-history" class="tab-content" style="padding: 24px;">
+    <div id="tab-history" class="tab-panel" data-tab-panel="history" style="padding: 24px;">
       <div class="card" style="max-width: 900px; margin: 0 auto;">
         <h2 class="card-title mb-6">Historique</h2>
+        <div class="table-toolbar">
+          <div class="table-search">
+            <input class="form-input" id="history-search" placeholder="Rechercher un événement…">
+          </div>
+        </div>
         <div id="history-list"><div class="loading"><div class="spinner"></div></div></div>
       </div>
     </div>
@@ -499,13 +508,36 @@
       } catch (err) { console.error(err); }
     }
 
+    // Sélecteur de module dans l'en-tête (Bingo / Number Picker / …)
+    ModuleNav.render('#module-nav');
+
+    // Les onglets vivent dans l'URL (?tab=), ce qui les rend partageables et
+    // compatibles avec les boutons précédent/suivant du navigateur.
+    setupTabs({
+      defaultTab: 'current',
+      onChange(tab) {
+        if (tab === 'history') {
+          if (historyEvents.length === 0) loadHistory();
+          else renderHistory();
+        }
+        if (tab === 'activities') loadActivities();
+      }
+    });
+
+    // Recherche dans l'historique : replace pour ne pas empiler
+    // une entrée d'historique de navigation par frappe
+    const historySearch = document.getElementById('history-search');
+    historySearch.value = UrlState.get('q', '');
+    historySearch.addEventListener('input', () => {
+      UrlState.set({ q: historySearch.value, page: null }, { replace: true });
+    });
+
+    /**
+     * Change d'onglet par programme
+     * @param {string} tab
+     */
     function switchTab(tab) {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-      document.querySelector(`[onclick="switchTab('${tab}')"]`).classList.add('active');
-      document.getElementById(`tab-${tab}`).classList.add('active');
-      if (tab === 'history') loadHistory();
-      if (tab === 'activities') loadActivities();
+      UrlState.set({ tab });
     }
     
     async function loadActivities() {
@@ -1436,18 +1468,64 @@
     }
 
     // Historique
+    // Événements chargés une fois, filtrés ensuite via les search params
+    let historyEvents = [];
+
     async function loadHistory() {
       const container = document.getElementById('history-list');
       try {
         const r = await fetch('/api/admin/events');
-        const events = await r.json();
-        if (events.length === 0) { container.innerHTML = '<p class="text-muted text-center">Aucun</p>'; return; }
-        
-        container.innerHTML = events.map(evt => {
-          const date = new Date(evt.created_at * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-          return `<div class="history-item" onclick="showHistoryDetails(${evt.id})"><div><strong>${evt.name}</strong><p class="text-muted" style="font-size: 0.85rem;">${date}</p></div><span class="history-status ${evt.status}">${evt.status}</span></div>`;
-        }).join('');
+        historyEvents = await r.json();
+        renderHistory();
       } catch (err) { container.innerHTML = '<p class="text-muted">Erreur</p>'; }
+    }
+
+    function renderHistory() {
+      const container = document.getElementById('history-list');
+
+      if (historyEvents.length === 0) {
+        container.innerHTML = '<p class="text-muted text-center">Aucun</p>';
+        return;
+      }
+
+      const rows = historyEvents.map(evt => ({
+        ...evt,
+        date_label: new Date(evt.created_at * 1000).toLocaleDateString('fr-FR', {
+          day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+        })
+      }));
+
+      const table = applyTableState(rows, {
+        searchFields: ['name', 'status', 'date_label'],
+        sorters: { recent: (a, b) => b.created_at - a.created_at },
+        defaultSort: 'recent',
+        perPage: 15
+      });
+
+      if (table.rows.length === 0) {
+        container.innerHTML = '<div class="table-empty">Aucun résultat pour cette recherche.</div>';
+        return;
+      }
+
+      container.innerHTML = table.rows.map(evt => `
+        <div class="history-item" onclick="showHistoryDetails(${evt.id})">
+          <div>
+            <strong>${evt.name}</strong>
+            <p class="text-muted" style="font-size: 0.85rem;">${evt.date_label}</p>
+          </div>
+          <span class="history-status ${evt.status}">${evt.status}</span>
+        </div>
+      `).join('') + (table.pageCount > 1 ? `
+        <div class="pagination">
+          <span class="pagination-info">Page ${table.page} sur ${table.pageCount} — ${table.filtered} événement${table.filtered > 1 ? 's' : ''}</span>
+          <div class="pagination-controls">
+            <button class="btn btn-secondary btn-sm" ${table.page <= 1 ? 'disabled' : ''}
+                    onclick="UrlState.set({ page: ${table.page - 1} })">← Précédent</button>
+            <button class="btn btn-secondary btn-sm" ${table.page >= table.pageCount ? 'disabled' : ''}
+                    onclick="UrlState.set({ page: ${table.page + 1} })">Suivant →</button>
+          </div>
+        </div>
+      ` : '');
     }
 
     async function showHistoryDetails(eventId) {

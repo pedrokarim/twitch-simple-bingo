@@ -14,7 +14,12 @@ const oauthStates = new Map();
  */
 router.get('/login', (req, res) => {
   const state = nanoid(32);
-  oauthStates.set(state, { createdAt: Date.now() });
+  // Mémoriser la page demandée pour y revenir après l'autorisation Twitch.
+  // Seuls les chemins internes sont acceptés (pas de redirection ouverte).
+  const next = typeof req.query.next === 'string' && /^\/[^/\\]/.test(req.query.next)
+    ? req.query.next
+    : null;
+  oauthStates.set(state, { createdAt: Date.now(), next });
 
   // Nettoyer les vieux états
   for (const [key, value] of oauthStates.entries()) {
@@ -46,6 +51,7 @@ router.get('/callback', async (req, res) => {
       return res.redirect('/?error=invalid_state');
     }
 
+    const { next } = oauthStates.get(state);
     oauthStates.delete(state);
 
     // Échanger le code contre des tokens
@@ -76,8 +82,9 @@ router.get('/callback', async (req, res) => {
       maxAge: 24 * 60 * 60 * 1000 // 24h
     });
 
-    console.log('OAuth callback - Session créée, redirection vers dashboard');
-    res.redirect('/dashboard');
+    const destination = next || '/dashboard/bingo';
+    console.log('OAuth callback - Session créée, redirection vers', destination);
+    res.redirect(destination);
   } catch (err) {
     console.error('Erreur callback OAuth:', err);
     res.redirect('/?error=auth_failed');

@@ -142,13 +142,57 @@ app.get('/claim/:token', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'claim.html'));
 });
 
-// Dashboard (nécessite auth)
-app.get('/dashboard', (req, res) => {
+// ============================================
+// DASHBOARDS PAR MODULE
+// ============================================
+
+/**
+ * Registre des modules du back-office.
+ *
+ * Ajouter un module = une entrée ici + le fichier HTML correspondant.
+ * Le même registre existe côté client dans public/assets/js/modules.js.
+ */
+const DASHBOARD_MODULES = {
+  bingo: 'dashboard.html',
+  picker: 'picker-dashboard.html'
+};
+
+const DEFAULT_MODULE = 'bingo';
+
+app.get('/dashboard/:module', (req, res, next) => {
+  const file = DASHBOARD_MODULES[req.params.module];
+  if (!file) return next();
+
   if (!req.streamer) {
-    return res.redirect('/auth/login');
+    // Revenir sur le module demandé une fois connecté
+    return res.redirect(`/auth/login?next=${encodeURIComponent(req.originalUrl)}`);
   }
-  res.sendFile(path.join(__dirname, '..', 'public', 'dashboard.html'));
+
+  res.sendFile(path.join(__dirname, '..', 'public', file));
 });
+
+// Anciennes URLs : /dashboard et /picker restent valides (favoris, OBS, liens partagés)
+app.get('/dashboard', (req, res) => {
+  res.redirect(301, `/dashboard/${DEFAULT_MODULE}${toQueryString(req.query)}`);
+});
+
+app.get('/picker', (req, res) => {
+  res.redirect(301, `/dashboard/picker${toQueryString(req.query)}`);
+});
+
+/**
+ * Reconstruit une query string à partir des paramètres reçus
+ *
+ * Préserve les search params lors des redirections d'anciennes URLs.
+ *
+ * @param {Object} query - req.query
+ * @returns {string} "?a=1&b=2" ou "" si vide
+ */
+function toQueryString(query) {
+  const params = new URLSearchParams(query);
+  const str = params.toString();
+  return str ? `?${str}` : '';
+}
 
 // Grille publique d'un événement (avec ID)
 app.get('/event/:eventId', (req, res) => {
@@ -160,15 +204,7 @@ app.get('/live/:twitchLogin', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'live.html'));
 });
 
-// ---- Module Number Picker ----
-
-// Dashboard de contrôle (nécessite auth)
-app.get('/picker', (req, res) => {
-  if (!req.streamer) {
-    return res.redirect('/auth/login');
-  }
-  res.sendFile(path.join(__dirname, '..', 'public', 'picker-dashboard.html'));
-});
+// ---- Module Number Picker (pages publiques) ----
 
 // Page live publique
 app.get('/picker/live/:twitchLogin', (req, res) => {
@@ -198,9 +234,9 @@ server.listen(config.port, () => {
 ║                                                       ║
 ║  Pages:                                               ║
 ║  • Accueil:    ${(config.baseUrl + '/').padEnd(38)}║
-║  • Dashboard:  ${(config.baseUrl + '/dashboard').padEnd(38)}║
+║  • Bingo:      ${(config.baseUrl + '/dashboard/bingo').padEnd(38)}║
+║  • Picker:     ${(config.baseUrl + '/dashboard/picker').padEnd(38)}║
 ║  • Grille:     ${(config.baseUrl + '/event/:id').padEnd(38)}║
-║  • Picker:     ${(config.baseUrl + '/picker').padEnd(38)}║
 ║                                                       ║
 ║  API:                                                 ║
 ║  • Auth:       /auth/login                            ║

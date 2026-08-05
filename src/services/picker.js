@@ -49,7 +49,9 @@ export const PickerActivityType = {
   SESSION_ENDED: 'session_ended',
   NUMBER_RESERVED: 'number_reserved',
   NUMBER_REJECTED: 'number_rejected',
-  NUMBER_RELEASED: 'number_released'
+  NUMBER_RELEASED: 'number_released',
+  WINNER_DECLARED: 'winner_declared',
+  WINNER_CLEARED: 'winner_cleared'
 };
 
 // ============================================
@@ -176,9 +178,12 @@ export function getSessionByPredictionId(streamerId, predictionId) {
  * @param {number} [limit=20]
  * @returns {Array<PickerSession & {total_numbers: number}>}
  */
-export function getStreamerSessions(streamerId, limit = 20) {
+export function getStreamerSessions(streamerId, limit = 200) {
   return db.prepare(`
-    SELECT s.*, COUNT(n.id) AS total_numbers
+    SELECT
+      s.*,
+      COUNT(n.id) AS total_numbers,
+      COUNT(DISTINCT n.twitch_id) AS total_participants
     FROM picker_sessions s
     LEFT JOIN picker_numbers n ON n.session_id = s.id
     WHERE s.streamer_id = ?
@@ -237,28 +242,123 @@ export function reopenSession(sessionId) {
 }
 
 /**
- * Termine la session et fige le récap
+ * Désigne le numéro gagnant de la session
+ *
+ * Le streamer choisit dans la liste des numéros réservés. Peut être appelé
+ * avant ou après la clôture, et rejoué pour corriger une erreur.
+ *
+ * @param {number} sessionId
+ * @param {number} number - Numéro gagnant (doit être réservé)
+ * @returns {PickerSession}
+ * @throws {Error} Si le numéro n'a été réservé par personne
+ */
+export function declareWinner(sessionId, number) {
+  const session = getSessionById(sessionId);
+  if (!session) throw new Error('Session introuvable');
+
+  const claim = db.prepare(`
+    SELECT * FROM picker_numbers WHERE session_id = ? AND number = ?
+  `).get(sessionId, number);
+
+  if (!claim) {
+    throw new Error(`Le numéro ${number} n'a été réservé par personne`);
+  }
+
+  db.prepare(`
+    UPDATE picker_sessions
+    SET winning_number = ?, winner_twitch_id = ?, winner_twitch_name = ?, winner_declared_at = unixepoch()
+    WHERE id = ?
+  `).run(number, claim.twitch_id, claim.twitch_name, sessionId);
+
+  logPickerActivity(sessionId, PickerActivityType.WINNER_DECLARED, {
+    twitchId: claim.twitch_id,
+    twitchName: claim.twitch_name,
+    number,
+    details: { previousWinner: session.winning_number ?? null }
+  });
+
+  return getSessionById(sessionId);
+}
+
+/**
+ * Retire le gagnant désigné
  *
  * @param {number} sessionId
  * @returns {PickerSession}
  */
-export function endSession(sessionId) {
+export function clearWinner(sessionId) {
+  const session = getSessionById(sessionId);
+  if (!session) throw new Error('Session introuvable');
+
+  db.prepare(`
+    UPDATE picker_sessions
+    SET winning_number = NULL, winner_twitch_id = NULL, winner_twitch_name = NULL, winner_declared_at = NULL
+    WHERE id = ?
+  `).run(sessionId);
+
+  if (session.winning_number != null) {
+    logPickerActivity(sessionId, PickerActivityType.WINNER_CLEARED, {
+      number: session.winning_number,
+      twitchName: session.winner_twitch_name
+    });
+  }
+
+  return getSessionById(sessionId);
+}
+
+/**
+ * Tire un gagnant au hasard parmi les numéros réservés
+ *
+ * Raccourci pour le streamer qui ne veut pas choisir lui-même.
+ *
+ * @param {number} sessionId
+ * @returns {PickerSession}
+ * @throws {Error} Si aucun numéro n'a été réservé
+ */
+export function drawRandomWinner(sessionId) {
+  const numbers = getSessionNumbers(sessionId);
+  if (numbers.length === 0) {
+    throw new Error('Aucun numéro réservé, impossible de tirer un gagnant');
+  }
+
+  const pick = numbers[Math.floor(Math.random() * numbers.length)];
+  return declareWinner(sessionId, pick.number);
+}
+
+/**
+ * Termine la session et fige le récap
+ *
+ * @param {number} sessionId
+ * @param {Object} [options]
+ * @param {number|null} [options.winningNumber] - Gagnant désigné au moment de clore
+ * @returns {PickerSession}
+ */
+export function endSession(sessionId, options = {}) {
   const session = getSessionById(sessionId);
   if (!session) throw new Error('Session introuvable');
   if (session.status === 'ended') return session;
+
+  // Désigner le gagnant avant de clore : le récap part complet aux overlays
+  if (options.winningNumber != null) {
+    declareWinner(sessionId, options.winningNumber);
+  }
 
   db.prepare(`
     UPDATE picker_sessions SET status = 'ended', ended_at = unixepoch() WHERE id = ?
   `).run(sessionId);
 
+  const final = getSessionById(sessionId);
+
   logPickerActivity(sessionId, PickerActivityType.SESSION_ENDED, {
     details: {
       totalNumbers: countNumbers(sessionId),
-      uniqueParticipants: countParticipants(sessionId)
+      uniqueParticipants: countParticipants(sessionId),
+      winningNumber: final.winning_number ?? null,
+      winnerName: final.winner_twitch_name ?? null
     }
   });
 
-  return getSessionById(sessionId);
+  return final;
 }
 
 /**
@@ -527,6 +627,13 @@ export function getSessionState(sessionId) {
       lockedAt: session.locked_at,
       endedAt: session.ended_at
     },
+    winner: session.winning_number != null
+      ? {
+          number: session.winning_number,
+          user: session.winner_twitch_name,
+          declaredAt: session.winner_declared_at
+        }
+      : null,
     numbers: numbers.map(serializeNumber),
     recent,
     stats: {
@@ -645,7 +752,18 @@ export function formatPickerActivity(activity) {
       message = 'Session terminée';
       subtitle = details?.totalNumbers != null
         ? `${details.totalNumbers} numéros — ${details.uniqueParticipants} participants`
+          + (details.winningNumber != null ? ` — gagnant #${details.winningNumber} (${details.winnerName})` : '')
         : '';
+      break;
+    case PickerActivityType.WINNER_DECLARED:
+      icon = '👑';
+      message = `Gagnant désigné : #${activity.number} — <strong>${activity.twitch_name}</strong>`;
+      subtitle = details?.previousWinner != null ? `Remplace le #${details.previousWinner}` : '';
+      break;
+    case PickerActivityType.WINNER_CLEARED:
+      icon = '↩️';
+      message = 'Gagnant retiré';
+      subtitle = activity.number != null ? `C'était le #${activity.number}` : '';
       break;
     case PickerActivityType.NUMBER_RESERVED:
       icon = '✅';

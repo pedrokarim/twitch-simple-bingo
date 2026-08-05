@@ -244,6 +244,27 @@ try {
   console.log('✓ Migration: colonne granted_scopes ajoutée');
 } catch (e) { }
 
+// Numéro gagnant désigné par le streamer avant de clore une session picker
+try {
+  db.exec(`ALTER TABLE picker_sessions ADD COLUMN winning_number INTEGER`);
+  console.log('✓ Migration: colonne winning_number ajoutée');
+} catch (e) { }
+
+try {
+  db.exec(`ALTER TABLE picker_sessions ADD COLUMN winner_twitch_id TEXT`);
+  console.log('✓ Migration: colonne winner_twitch_id ajoutée');
+} catch (e) { }
+
+try {
+  db.exec(`ALTER TABLE picker_sessions ADD COLUMN winner_twitch_name TEXT`);
+  console.log('✓ Migration: colonne winner_twitch_name ajoutée');
+} catch (e) { }
+
+try {
+  db.exec(`ALTER TABLE picker_sessions ADD COLUMN winner_declared_at INTEGER`);
+  console.log('✓ Migration: colonne winner_declared_at ajoutée');
+} catch (e) { }
+
 console.log('✓ Base de données initialisée');
 
 export default db;

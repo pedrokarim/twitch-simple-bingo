@@ -4,289 +4,187 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Number Picker — Live</title>
-  <link rel="stylesheet" href="/assets/css/styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="stylesheet" href="/assets/css/picker-overlay.css">
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
   <style>
-    .live-page { min-height: 100vh; padding: 24px; }
-    .live-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-
-    .live-badge {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 4px 12px; border-radius: 20px;
-      background: rgba(255,0,0,0.2); border: 1px solid rgba(255,0,0,0.5);
-      font-size: 0.8rem; color: #ff4444;
+    /* La page live réutilise l'overlay tel quel, avec un fond et un
+       en-tête public par-dessus. Le décor et les bulles sont identiques. */
+    body {
+      background:
+        radial-gradient(ellipse at 20% 0%, rgba(145, 71, 255, 0.25) 0%, transparent 55%),
+        radial-gradient(ellipse at 80% 100%, rgba(0, 245, 147, 0.12) 0%, transparent 55%),
+        #0e0e10;
     }
-    .live-badge::before {
+
+    .live-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 24px;
+      background: rgba(14, 14, 16, 0.75);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      z-index: 400;
+    }
+
+    .live-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+    .live-brand-icon {
+      display: flex; align-items: center; justify-content: center;
+      width: 36px; height: 36px; border-radius: 10px; font-size: 19px;
+      background: linear-gradient(135deg, #9147ff, #772ce8);
+      box-shadow: 0 0 24px rgba(145, 71, 255, 0.45);
+    }
+    .live-brand-text { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.4px; }
+    .live-brand-text span { color: #9147ff; }
+
+    .live-right { display: flex; align-items: center; gap: 12px; }
+    .live-streamer { font-size: 1.05rem; font-weight: 600; }
+
+    .live-dot {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 4px 12px; border-radius: 999px;
+      background: rgba(255, 0, 0, 0.18); border: 1px solid rgba(255, 0, 0, 0.45);
+      font-size: 0.74rem; font-weight: 700; color: #ff5555;
+    }
+    .live-dot::before {
       content: ''; width: 8px; height: 8px; border-radius: 50%;
       background: #ff4444; animation: blink 1s infinite;
     }
     @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
-    .status-banner {
-      padding: 16px 24px; border-radius: var(--radius-lg);
-      margin-bottom: 24px; text-align: center; font-weight: 600;
-    }
-    .status-banner.collecting {
-      background: linear-gradient(135deg, rgba(0,245,147,0.15), rgba(0,200,120,0.05));
-      border: 2px solid var(--success); color: var(--success);
-    }
-    .status-banner.locked {
-      background: linear-gradient(135deg, rgba(255,184,0,0.15), rgba(200,140,0,0.05));
-      border: 2px solid var(--warning); color: var(--warning);
-    }
-    .status-banner.ended {
-      background: linear-gradient(135deg, rgba(145,71,255,0.15), rgba(100,50,150,0.05));
-      border: 2px solid var(--accent-primary); color: var(--accent-primary);
-    }
+    /* Décale les éléments de l'overlay pour laisser la place à la barre */
+    #header { top: 78px; }
+    #streak { top: 80px; }
+    #sidebar { top: 226px; }
 
-    /* Jauge de remplissage */
-    .fill-track {
-      height: 8px; border-radius: 999px; overflow: hidden;
-      background: var(--bg-tertiary); margin-bottom: 24px;
+    /* Rappel des règles, propre à la page publique */
+    .live-rules {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      max-width: 280px;
+      padding: 14px 18px;
+      border-radius: 16px;
+      background: rgba(10, 8, 20, 0.72);
+      border: 1px solid rgba(145, 71, 255, 0.3);
+      backdrop-filter: blur(10px);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.75);
+      z-index: 300;
     }
-    .fill-bar {
-      height: 100%; width: 0; border-radius: 999px;
-      background: linear-gradient(90deg, var(--accent-primary), var(--success));
-      transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-    }
+    .live-rules strong { color: #fff; }
 
-    /* Grille des numéros pris */
-    .picker-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-      gap: 10px;
+    @media (max-width: 760px) {
+      .live-brand-text { display: none; }
+      .live-rules { display: none; }
+      #header { width: calc(100vw - 40px); }
+      #sidebar { width: calc(100vw - 40px); }
     }
-    .picker-cell {
-      position: relative;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: 12px 8px; min-height: 78px;
-      border-radius: var(--radius-md);
-      background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      transition: transform 0.25s ease, box-shadow 0.25s ease;
-    }
-    .picker-cell.taken {
-      background: linear-gradient(135deg, rgba(145,71,255,0.22), rgba(145,71,255,0.06));
-      border-color: var(--border-accent);
-    }
-    .picker-cell.taken:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 8px 24px var(--accent-glow);
-    }
-    /* Numéro qui vient d'arriver */
-    .picker-cell.fresh { animation: cellPop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
-    @keyframes cellPop {
-      0% { transform: scale(0.4); opacity: 0; }
-      60% { transform: scale(1.12); opacity: 1; }
-      100% { transform: scale(1); }
-    }
-
-    .picker-cell-number { font-size: 1.6rem; font-weight: 800; line-height: 1; }
-    .picker-cell.taken .picker-cell-number { color: var(--accent-primary); }
-    .picker-cell-user {
-      font-size: 0.72rem; font-weight: 600; color: var(--text-secondary);
-      margin-top: 6px; max-width: 100%;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-
-    .waiting-container { display: flex; flex-direction: column; align-items: center; padding: 80px 24px; text-align: center; }
-    .waiting-icon { font-size: 5rem; margin-bottom: 24px; animation: pulse 2s infinite; }
-    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.7; transform: scale(0.95); } }
-    .waiting-title { font-size: 1.5rem; font-weight: 600; margin-bottom: 12px; }
-    .waiting-subtitle { color: var(--text-muted); }
   </style>
 </head>
 <body>
-  <div class="live-page">
-    <div class="live-header">
-      <a href="/" class="logo">
-        <div class="logo-icon">🎯</div>
-        <div class="logo-text">Number<span>Picker</span></div>
-      </a>
-      <div style="display: flex; align-items: center; gap: 12px;">
-        <span id="streamer-name" style="font-size: 1.25rem; font-weight: 600;"></span>
-        <span class="live-badge">LIVE</span>
-      </div>
-    </div>
-
-    <div id="main-container">
-      <div style="padding: 48px; text-align: center;"><div class="spinner"></div></div>
+  <!-- Barre publique -->
+  <div class="live-bar">
+    <a href="/" class="live-brand">
+      <div class="live-brand-icon">🎯</div>
+      <div class="live-brand-text">Number<span>Picker</span></div>
+    </a>
+    <div class="live-right">
+      <span class="live-streamer" id="streamer-name"></span>
+      <span class="live-dot">LIVE</span>
     </div>
   </div>
 
+  <!-- Même scène que l'overlay OBS -->
+  <div id="ambient"></div>
+
+  <div id="header">
+    <div class="header-kicker" id="header-kicker">Choisis ton numéro !</div>
+    <div class="header-title" id="header-title">En attente…</div>
+    <div class="header-meta">
+      <span class="chip" id="chip-count">0 numéro</span>
+      <span class="chip" id="chip-range">1–100</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+  </div>
+
+  <div id="streak">
+    <span class="streak-flame">🔥</span>
+    <span class="streak-text"><span id="streak-count">0</span> d'affilée !</span>
+  </div>
+
+  <div id="sidebar"></div>
+
+  <div id="idle">
+    <div class="idle-orb">
+      <span class="idle-emoji">🎯</span>
+      <span class="idle-ring"></span>
+      <span class="idle-ring delay"></span>
+    </div>
+    <div class="idle-title">En attente d'une prédiction</div>
+    <div class="idle-sub" id="idle-sub">Dès que le stream lance une prédiction, envoie ton numéro dans le chat !</div>
+    <div class="idle-hint">
+      <span class="idle-hint-bubble">42</span>
+      <span class="idle-hint-arrow">→</span>
+      <span class="idle-hint-text">un message, juste le numéro</span>
+    </div>
+  </div>
+
+  <div id="locked-banner">
+    <span class="lock-icon">🔒</span>
+    <span>Collecte terminée !</span>
+  </div>
+
+  <div id="winner">
+    <span class="winner-crown">👑</span>
+    <span class="winner-kicker">Le numéro gagnant est</span>
+    <span class="winner-number" id="winner-number">—</span>
+    <span class="winner-user" id="winner-user"></span>
+  </div>
+
+  <div id="recap">
+    <h2>Récap final</h2>
+    <div class="recap-stats" id="recap-stats"></div>
+    <div class="recap-list" id="recap-list"></div>
+  </div>
+
+  <div class="live-rules">
+    <strong>Comment jouer ?</strong><br>
+    Envoie un message contenant <strong>uniquement un numéro</strong> dans le chat
+    de la chaîne. Premier arrivé, premier servi !
+  </div>
+
+  <script src="/assets/js/picker-stage.js"></script>
+  <script src="/assets/js/picker-client.js"></script>
   <script>
     const twitchLogin = decodeURIComponent(window.location.pathname.split('/').pop() || '').toLowerCase();
 
-    let ws = null;
-    let channelWs = null;
-    let sessionId = null;
-    let seenNumbers = new Set();
-    let lastStatus = null;
+    // Décalés pour tenir compte de la barre publique en haut
+    const stage = PickerStage.create({
+      root: document.body,
+      sidebarTop: 226,
+      sidebarRow: 40
+    });
 
-    async function loadState() {
-      try {
-        const response = await fetch(`/api/picker/live/${encodeURIComponent(twitchLogin)}`);
-        const data = await response.json();
-
+    PickerClient.connect({
+      twitchLogin,
+      stage,
+      pollMs: 15000,
+      onData(data) {
+        if (!data) return;
         document.getElementById('streamer-name').textContent = data.streamerName || twitchLogin;
-
-        if (data.status === 'no_streamer') {
-          sessionId = null;
-          disconnectSessionSocket();
-          renderWaiting('🔍', 'Chaîne introuvable', `Aucun streamer connu sous "${twitchLogin}".`);
-          return;
-        }
-
-        if (data.status === 'no_session') {
-          sessionId = null;
-          disconnectSessionSocket();
-          renderWaiting(
-            '⏳',
-            'En attente d\'une prédiction',
-            data.pickerEnabled
-              ? `${data.streamerName} n'a pas de collecte en cours. Cette page se met à jour toute seule.`
-              : 'Le module Number Picker n\'est pas activé sur cette chaîne.'
-          );
-          return;
-        }
-
-        if (sessionId !== data.session.id) {
-          sessionId = data.session.id;
-          seenNumbers = new Set();
-          connectSessionSocket();
-        }
-
-        render(data);
-      } catch (err) {
-        console.error('Erreur:', err);
-        renderWaiting('😕', 'Erreur', 'Impossible de charger les données. Réessai automatique…');
+        document.title = data.streamerName
+          ? `Number Picker — ${data.streamerName}`
+          : 'Number Picker — Live';
       }
-    }
-
-    function renderWaiting(icon, title, subtitle) {
-      lastStatus = null;
-      document.getElementById('main-container').innerHTML = `
-        <div class="waiting-container">
-          <div class="waiting-icon">${icon}</div>
-          <div class="waiting-title">${escapeHtml(title)}</div>
-          <div class="waiting-subtitle">${escapeHtml(subtitle)}</div>
-        </div>
-      `;
-    }
-
-    function render(state) {
-      const s = state.session;
-      const statusMap = {
-        collecting: { cls: 'collecting', text: '🟢 Collecte ouverte — envoie un numéro seul dans le chat !' },
-        locked: { cls: 'locked', text: '🔒 Collecte fermée — plus aucun numéro accepté' },
-        ended: { cls: 'ended', text: '🏁 Session terminée' }
-      };
-      const status = statusMap[s.status] || statusMap.collecting;
-
-      const byNumber = new Map(state.numbers.map(n => [n.number, n]));
-      const cells = [];
-
-      for (let i = s.minNumber; i <= s.maxNumber; i++) {
-        const owner = byNumber.get(i);
-        const isFresh = owner && !seenNumbers.has(i);
-        if (owner) seenNumbers.add(i);
-
-        cells.push(`
-          <div class="picker-cell ${owner ? 'taken' : ''} ${isFresh ? 'fresh' : ''}">
-            <span class="picker-cell-number">${i}</span>
-            ${owner ? `<span class="picker-cell-user">${escapeHtml(owner.user)}</span>` : ''}
-          </div>
-        `);
-      }
-
-      document.getElementById('main-container').innerHTML = `
-        <div class="status-banner ${status.cls}">${status.text}</div>
-
-        <div class="stats-bar" style="margin-bottom: 16px;">
-          <div class="stat-item">
-            <span class="stat-label">Numéros pris</span>
-            <span class="stat-value accent">${state.stats.total}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">Participants</span>
-            <span class="stat-value success">${state.stats.participants}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">Disponibles</span>
-            <span class="stat-value">${state.stats.available}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">Remplissage</span>
-            <span class="stat-value warning">${state.stats.fillPercent}%</span>
-          </div>
-        </div>
-
-        <div class="fill-track"><div class="fill-bar" style="width: ${Math.min(100, state.stats.fillPercent)}%"></div></div>
-
-        <h2 style="margin-bottom: 16px; font-size: 1.25rem;">${escapeHtml(s.predictionTitle || s.name)}</h2>
-
-        <div class="picker-grid">${cells.join('')}</div>
-      `;
-
-      // Petite fête quand la session se termine
-      if (s.status === 'ended' && lastStatus && lastStatus !== 'ended' && typeof confetti === 'function') {
-        confetti({
-          particleCount: 120, spread: 80, origin: { y: 0.4 },
-          colors: ['#9147FF', '#00F593', '#FFD700', '#FF6B6B']
-        });
-      }
-      lastStatus = s.status;
-    }
-
-    function wsUrl(topic) {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      return `${protocol}//${window.location.host}/ws?topic=${encodeURIComponent(topic)}`;
-    }
-
-    function connectSessionSocket() {
-      disconnectSessionSocket();
-      if (!sessionId) return;
-
-      ws = new WebSocket(wsUrl(`picker:${sessionId}`));
-      ws.onmessage = () => loadState();
-      ws.onclose = () => {
-        ws = null;
-        if (sessionId) setTimeout(connectSessionSocket, 3000);
-      };
-    }
-
-    function disconnectSessionSocket() {
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
-        ws = null;
-      }
-    }
-
-    function connectChannelSocket() {
-      channelWs = new WebSocket(wsUrl(`picker-channel:${twitchLogin}`));
-      channelWs.onmessage = () => loadState();
-      channelWs.onclose = () => {
-        channelWs = null;
-        setTimeout(connectChannelSocket, 5000);
-      };
-    }
-
-    function escapeHtml(value) {
-      return String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    // Filet de sécurité si un message WebSocket se perd
-    setInterval(loadState, 15000);
-
-    loadState();
-    connectChannelSocket();
+    });
   </script>
 </body>
 </html>
