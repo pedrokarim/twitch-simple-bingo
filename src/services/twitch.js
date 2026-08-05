@@ -341,10 +341,66 @@ export async function createEventSubSubscriptionOfType(accessToken, sessionId, t
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || `Échec de création de la subscription ${type} (${response.status})`);
+    const err = new Error(error.message || `Échec de création de la subscription ${type} (${response.status})`);
+    // 409 = la subscription existe déjà : l'appelant peut vouloir l'ignorer
+    err.status = response.status;
+    throw err;
   }
 
   return response.json();
+}
+
+/**
+ * Liste les subscriptions EventSub de l'application pour ce token
+ *
+ * @param {string} accessToken - Token d'accès OAuth
+ * @returns {Promise<TwitchEventSubSubscription[]>}
+ *
+ * @see https://dev.twitch.tv/docs/api/reference/#get-eventsub-subscriptions
+ */
+export async function listEventSubSubscriptions(accessToken) {
+  const response = await fetch(`${TWITCH_API_URL}/eventsub/subscriptions`, {
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+      'Client-Id': config.twitch.clientId
+    }
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || `Échec de récupération des subscriptions (${response.status})`);
+  }
+
+  const data = await response.json();
+  return data.data || [];
+}
+
+/**
+ * Supprime une subscription EventSub
+ *
+ * @param {string} accessToken - Token d'accès OAuth
+ * @param {string} subscriptionId - ID de la subscription
+ * @returns {Promise<void>}
+ *
+ * @see https://dev.twitch.tv/docs/api/reference/#delete-eventsub-subscription
+ */
+export async function deleteEventSubSubscription(accessToken, subscriptionId) {
+  const response = await fetch(
+    `${TWITCH_API_URL}/eventsub/subscriptions?id=${encodeURIComponent(subscriptionId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Client-Id': config.twitch.clientId
+      }
+    }
+  );
+
+  // 404 = déjà supprimée, ce n'est pas un problème
+  if (!response.ok && response.status !== 404) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || `Échec de suppression de la subscription (${response.status})`);
+  }
 }
 
 /**

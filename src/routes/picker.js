@@ -155,6 +155,10 @@ router.post('/admin/enable', requireAuth, async (req, res) => {
 
     if (enabled) {
       await eventsubService.refreshSubscriptions(req.streamer.id);
+    } else {
+      // Libérer les abonnements chez Twitch, sinon ils restent actifs et
+      // une réactivation se heurte à un « subscription already exists »
+      await eventsubService.removePickerSubscriptions(req.streamer.id);
     }
 
     const status = eventsubService.getSubscriptionStatus(req.streamer.id);

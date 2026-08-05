@@ -180,16 +180,38 @@ async function createSubscriptions(streamerId, sessionId) {
 
   const status = { ok: [], failed: {}, updatedAt: Math.floor(Date.now() / 1000) };
 
+  /**
+   * Crée une subscription en traitant le doublon comme un succès
+   *
+   * Twitch répond 409 quand la subscription existe déjà sur cette session :
+   * c'est le cas après un simple désactiver/réactiver du module. L'abonnement
+   * étant bien actif, le signaler comme une erreur serait mensonger.
+   *
+   * @param {string} type
+   * @param {Object} condition
+   */
+  async function subscribe(type, condition) {
+    try {
+      await twitchService.createEventSubSubscriptionOfType(accessToken, sessionId, type, condition);
+      status.ok.push(type);
+      console.log(`[EventSub] Subscription ${type} créée pour streamer ${streamerId}`);
+    } catch (err) {
+      if (err.status === 409 || /already exists/i.test(err.message)) {
+        status.ok.push(type);
+        console.log(`[EventSub] Subscription ${type} déjà active pour streamer ${streamerId}`);
+        return;
+      }
+      status.failed[type] = err.message;
+      console.error(`[EventSub] Erreur subscription ${type} (streamer ${streamerId}):`, err.message);
+    }
+  }
+
   // --- Bingo : récompense de points de chaîne ---
   if (streamer.bingo_reward_id) {
-    try {
-      await twitchService.createEventSubSubscription(accessToken, sessionId, streamer.twitch_id);
-      status.ok.push('channel.channel_points_custom_reward_redemption.add');
-      console.log(`[EventSub] Subscription récompenses créée pour streamer ${streamerId}`);
-    } catch (err) {
-      status.failed['channel.channel_points_custom_reward_redemption.add'] = err.message;
-      console.error(`[EventSub] Erreur subscription récompenses (streamer ${streamerId}):`, err.message);
-    }
+    await subscribe(
+      'channel.channel_points_custom_reward_redemption.add',
+      { broadcaster_user_id: streamer.twitch_id }
+    );
   }
 
   // --- Picker : prédictions + chat ---
@@ -200,18 +222,60 @@ async function createSubscriptions(streamerId, sessionId) {
         ? { broadcaster_user_id: streamer.twitch_id, user_id: streamer.twitch_id }
         : { broadcaster_user_id: streamer.twitch_id };
 
-      try {
-        await twitchService.createEventSubSubscriptionOfType(accessToken, sessionId, type, condition);
-        status.ok.push(type);
-        console.log(`[EventSub] Subscription ${type} créée pour streamer ${streamerId}`);
-      } catch (err) {
-        status.failed[type] = err.message;
-        console.error(`[EventSub] Erreur subscription ${type} (streamer ${streamerId}):`, err.message);
-      }
+      await subscribe(type, condition);
     }
   }
 
   subscriptionStatus.set(streamerId, status);
+}
+
+/**
+ * Supprime chez Twitch les subscriptions du module picker
+ *
+ * Appelé quand le streamer désactive le module : sans ça les abonnements
+ * restent actifs côté Twitch et continuent de consommer le quota.
+ *
+ * @param {number} streamerId
+ * @returns {Promise<number>} Nombre de subscriptions supprimées
+ */
+export async function removePickerSubscriptions(streamerId) {
+  const streamer = twitchService.getStreamerById(streamerId);
+  if (!streamer?.access_token) return 0;
+
+  let accessToken;
+  try {
+    accessToken = await twitchService.getValidAccessToken(streamer);
+  } catch (err) {
+    console.error(`[EventSub] Token indisponible pour nettoyer streamer ${streamerId}:`, err.message);
+    return 0;
+  }
+
+  let removed = 0;
+
+  try {
+    const subscriptions = await twitchService.listEventSubSubscriptions(accessToken);
+
+    for (const sub of subscriptions) {
+      if (!PICKER_SUBSCRIPTIONS.includes(sub.type)) continue;
+      if (sub.condition?.broadcaster_user_id !== streamer.twitch_id) continue;
+
+      await twitchService.deleteEventSubSubscription(accessToken, sub.id);
+      removed++;
+    }
+
+    console.log(`[EventSub] ${removed} subscription(s) picker supprimée(s) pour streamer ${streamerId}`);
+  } catch (err) {
+    console.error(`[EventSub] Erreur nettoyage subscriptions (streamer ${streamerId}):`, err.message);
+  }
+
+  // Le statut affiché ne doit plus mentionner les abonnements retirés
+  const status = subscriptionStatus.get(streamerId);
+  if (status) {
+    status.ok = status.ok.filter(t => !PICKER_SUBSCRIPTIONS.includes(t));
+    for (const type of PICKER_SUBSCRIPTIONS) delete status.failed[type];
+  }
+
+  return removed;
 }
 
 /**
