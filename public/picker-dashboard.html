@@ -184,8 +184,11 @@
     .modal-sub { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 18px; }
 
     .winner-picker-list {
-      flex: 1; overflow-y: auto; min-height: 120px;
+      flex: 1; overflow-y: auto; min-height: 96px;
       display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      /* Sans align-content, la grille étire ses lignes pour remplir la hauteur
+         de la modale : un seul numéro donnait une carte démesurée. */
+      align-content: start;
       gap: 8px; padding: 4px; margin-bottom: 18px;
     }
     .winner-option {
@@ -205,13 +208,25 @@
       box-shadow: 0 0 20px var(--success-glow);
     }
     .winner-option-num { font-size: 1.4rem; font-weight: 800; line-height: 1; }
+    /* Hauteur stable quelle que soit la longueur du pseudo */
+    .winner-option { min-height: 74px; justify-content: center; }
     .winner-option.selected .winner-option-num { color: var(--success); }
     .winner-option-user {
       font-size: 0.72rem; color: var(--text-secondary);
       max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
 
-    .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    /* Annuler à gauche, actions de clôture à droite : le bouton principal
+       ne se retrouve plus seul sur une deuxième ligne. */
+    .modal-actions {
+      display: flex; gap: 10px; flex-wrap: wrap;
+      align-items: center; justify-content: flex-end;
+    }
+    .modal-actions .modal-actions-spacer { margin-right: auto; }
+    @media (max-width: 560px) {
+      .modal-actions { flex-direction: column-reverse; align-items: stretch; }
+      .modal-actions .modal-actions-spacer { margin-right: 0; }
+    }
   </style>
 </head>
 <body>
@@ -358,7 +373,7 @@
       <div class="winner-picker-list" id="winner-options"></div>
 
       <div class="modal-actions">
-        <button class="btn btn-secondary" onclick="closeWinnerModal()">Annuler</button>
+        <button class="btn btn-secondary modal-actions-spacer" onclick="closeWinnerModal()">Annuler</button>
         <button class="btn btn-secondary" onclick="pickRandomWinner()">🎲 Au hasard</button>
         <button class="btn btn-secondary" onclick="confirmEnd(null)">Clore sans gagnant</button>
         <button class="btn btn-primary" id="winner-confirm" onclick="confirmEnd(selectedWinner)" disabled>
@@ -940,8 +955,11 @@
 
       selectedWinner = state.winner?.number ?? null;
       document.getElementById('winner-search').value = '';
+
+      const total = state.stats.total;
       document.getElementById('winner-modal-sub').textContent =
-        `${state.stats.total} numéros réservés. Le gagnant sera révélé sur l'overlay et sur la page publique.`;
+        `${total} numéro${total > 1 ? 's' : ''} réservé${total > 1 ? 's' : ''}. `
+        + 'Le gagnant sera révélé sur l\'overlay et sur la page publique.';
 
       renderWinnerOptions();
       document.getElementById('winner-modal').classList.add('active');
@@ -1131,7 +1149,7 @@
 
       try {
         const result = await api(`/api/picker/admin/sessions/${state.session.id}/clear`, { method: 'POST' });
-        toast(`🗑️ ${result.removed} numéros libérés`);
+        toast(`🗑️ ${result.removed} numéro${result.removed > 1 ? 's' : ''} libéré${result.removed > 1 ? 's' : ''}`);
         await refreshSession();
       } catch (err) {
         toast(`❌ ${err.message}`, 'error');
