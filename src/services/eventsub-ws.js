@@ -7,7 +7,42 @@ import db from '../database.js';
 
 const EVENTSUB_WS_URL = 'wss://eventsub.wss.twitch.tv/ws';
 
-// Map des connexions WebSocket par streamer_id
+/**
+ * Délai maximum pour établir la connexion avant de la considérer perdue
+ *
+ * Un socket bloqué en CONNECTING n'émet ni 'open' ni 'close' : sans ce garde-fou
+ * son entrée resterait indéfiniment dans streamerConnections et bloquerait
+ * toute reconnexion ultérieure.
+ */
+const CONNECT_TIMEOUT_MS = 15000;
+
+/** Marge ajoutée au keepalive annoncé par Twitch avant de déclarer la session morte */
+const KEEPALIVE_GRACE_MS = 5000;
+
+/** Valeur de repli si session_welcome n'annonce pas de keepalive */
+const DEFAULT_KEEPALIVE_SECONDS = 10;
+
+/** Backoff de reconnexion (exponentiel, borné) */
+const RECONNECT_BASE_MS = 2000;
+const RECONNECT_MAX_MS = 60000;
+
+/** Temps laissé à une nouvelle connexion pour recevoir son welcome et s'abonner */
+const SUBSCRIBE_TIMEOUT_MS = 20000;
+
+/**
+ * Connexions EventSub par streamer_id
+ *
+ * @typedef {Object} EventSubConnection
+ * @property {WebSocket} ws
+ * @property {string|null} sessionId - Renseigné à la réception du welcome
+ * @property {number} attempt - Numéro de tentative, pour le backoff
+ * @property {boolean} superseded - Connexion volontairement remplacée
+ * @property {boolean} inherited - Ouverte via un reconnect_url Twitch
+ * @property {number} keepaliveMs
+ * @property {NodeJS.Timeout|null} keepaliveTimer
+ * @property {NodeJS.Timeout|null} connectTimer
+ * @property {{promise: Promise<Object|null>, resolve: Function, reject: Function}} subscribed
+ */
 const streamerConnections = new Map();
 
 // Dernier état des subscriptions par streamer_id, exposé au dashboard pour
@@ -38,15 +73,220 @@ function needsConnection(streamer) {
 }
 
 /**
+ * Reconnaît l'erreur Twitch signalant une session WebSocket morte
+ *
+ * Twitch répond 400 « websocket transport session does not exist or has already
+ * disconnected » quand on s'abonne sur un session_id périmé. C'est le signe
+ * qu'il faut rouvrir une connexion, pas que l'abonnement est invalide.
+ *
+ * @param {Error} err
+ * @returns {boolean}
+ */
+function isDeadSessionError(err) {
+  return /session does not exist|already disconnected/i.test(err?.message || '');
+}
+
+/**
+ * Petite promesse externalisée, résolue quand les subscriptions sont créées
+ *
+ * @returns {{promise: Promise<any>, resolve: Function, reject: Function}}
+ */
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  // Personne n'attend forcément le résultat : éviter un unhandled rejection
+  promise.catch(() => {});
+  return { promise, resolve, reject };
+}
+
+/**
+ * @param {EventSubConnection} conn
+ */
+function clearConnectionTimers(conn) {
+  clearTimeout(conn.connectTimer);
+  clearTimeout(conn.keepaliveTimer);
+  conn.connectTimer = null;
+  conn.keepaliveTimer = null;
+}
+
+/**
+ * Retourne la connexion d'un streamer seulement si sa session est utilisable
+ *
+ * La simple présence d'une entrée dans la map ne prouve rien : le socket peut
+ * être encore en cours d'ouverture, ou son session_welcome pas encore arrivé.
+ *
+ * @param {number} streamerId
+ * @returns {EventSubConnection|null}
+ */
+function getLiveConnection(streamerId) {
+  const conn = streamerConnections.get(streamerId);
+  if (!conn || !conn.sessionId) return null;
+  if (conn.ws.readyState !== WebSocket.OPEN) return null;
+  return conn;
+}
+
+/**
+ * Réarme le chien de garde : Twitch envoie un keepalive à intervalle fixe,
+ * son absence signifie que la session est morte même si le socket TCP tient.
+ *
+ * @param {EventSubConnection} conn
+ * @param {number} streamerId
+ */
+function armKeepalive(conn, streamerId) {
+  clearTimeout(conn.keepaliveTimer);
+  conn.keepaliveTimer = setTimeout(() => {
+    console.warn(`[EventSub] Aucun message depuis ${conn.keepaliveMs}ms (streamer ${streamerId}), session considérée morte`);
+    conn.ws.terminate();
+  }, conn.keepaliveMs);
+}
+
+/**
+ * Met une connexion hors service sans déclencher de reconnexion automatique
+ *
+ * @param {number} streamerId
+ * @param {EventSubConnection} conn
+ */
+function retireConnection(streamerId, conn) {
+  conn.superseded = true;
+  clearConnectionTimers(conn);
+
+  if (streamerConnections.get(streamerId) === conn) {
+    streamerConnections.delete(streamerId);
+  }
+
+  conn.subscribed.reject(new Error('Connexion EventSub remplacée'));
+
+  try {
+    conn.ws.terminate();
+  } catch {
+    // Socket déjà fermé
+  }
+}
+
+/**
+ * Ouvre une connexion WebSocket EventSub et branche son cycle de vie
+ *
+ * @param {number} streamerId
+ * @param {string} url - URL Twitch, ou reconnect_url lors d'une migration
+ * @param {number} attempt - Tentative courante (backoff)
+ * @param {boolean} [inherited=false] - true si Twitch transfère les abonnements
+ * @returns {EventSubConnection}
+ */
+function openConnection(streamerId, url, attempt, inherited = false) {
+  console.log(`[EventSub] Connexion pour streamer ${streamerId} (tentative ${attempt})...`);
+
+  const ws = new WebSocket(url);
+
+  /** @type {EventSubConnection} */
+  const conn = {
+    ws,
+    sessionId: null,
+    attempt,
+    superseded: false,
+    inherited,
+    keepaliveMs: DEFAULT_KEEPALIVE_SECONDS * 1000 + KEEPALIVE_GRACE_MS,
+    keepaliveTimer: null,
+    connectTimer: null,
+    subscribed: createDeferred()
+  };
+
+  streamerConnections.set(streamerId, conn);
+
+  conn.connectTimer = setTimeout(() => {
+    console.warn(`[EventSub] Connexion non établie après ${CONNECT_TIMEOUT_MS}ms (streamer ${streamerId})`);
+    ws.terminate();
+  }, CONNECT_TIMEOUT_MS);
+
+  ws.on('open', () => {
+    clearTimeout(conn.connectTimer);
+    conn.connectTimer = null;
+    console.log(`[EventSub] WebSocket ouvert pour streamer ${streamerId}`);
+    armKeepalive(conn, streamerId);
+  });
+
+  ws.on('message', async (data) => {
+    armKeepalive(conn, streamerId);
+    try {
+      const message = JSON.parse(data.toString());
+      await handleMessage(message, streamerId, conn);
+    } catch (err) {
+      console.error('[EventSub] Erreur traitement message:', err);
+    }
+  });
+
+  ws.on('error', (err) => {
+    console.error(`[EventSub] Erreur WebSocket pour streamer ${streamerId}:`, err.message);
+  });
+
+  ws.on('close', (code, reason) => {
+    handleClose(streamerId, conn, code, reason);
+  });
+
+  return conn;
+}
+
+/**
+ * Nettoie et reprogramme une reconnexion après la fermeture d'un socket
+ *
+ * @param {number} streamerId
+ * @param {EventSubConnection} conn
+ * @param {number} code
+ * @param {Buffer} reason
+ */
+function handleClose(streamerId, conn, code, reason) {
+  clearConnectionTimers(conn);
+  console.log(`[EventSub] WebSocket fermé pour streamer ${streamerId} (${code}): ${reason}`);
+
+  conn.subscribed.reject(new Error(`Connexion EventSub fermée (${code})`));
+
+  // Connexion déjà remplacée : la nouvelle a pris sa place dans la map et
+  // gère sa propre reconnexion, il n'y a rien à faire ici.
+  if (conn.superseded) return;
+
+  if (streamerConnections.get(streamerId) === conn) {
+    streamerConnections.delete(streamerId);
+  }
+
+  // La session est morte : son id ne doit plus jamais servir à s'abonner.
+  // On ne touche pas à la base si une connexion plus récente y a déjà écrit.
+  const stored = twitchService.getStreamerById(streamerId)?.eventsub_session_id;
+  if (!conn.sessionId || stored === conn.sessionId) {
+    twitchService.setEventSubSessionId(streamerId, null);
+  }
+
+  const currentStreamer = twitchService.getStreamerById(streamerId);
+  if (!needsConnection(currentStreamer)) {
+    console.log(`[EventSub] Plus rien à écouter pour streamer ${streamerId}, reconnexion désactivée`);
+    return;
+  }
+
+  const attempt = conn.attempt + 1;
+  const delay = Math.min(RECONNECT_BASE_MS * 2 ** (attempt - 1), RECONNECT_MAX_MS);
+  console.log(`[EventSub] Reconnexion dans ${delay}ms pour streamer ${streamerId}`);
+
+  setTimeout(() => {
+    // Une reconnexion manuelle a pu prendre les devants entre-temps
+    if (streamerConnections.has(streamerId)) return;
+    if (!needsConnection(twitchService.getStreamerById(streamerId))) return;
+    openConnection(streamerId, EVENTSUB_WS_URL, attempt);
+  }, delay);
+}
+
+/**
  * Démarre une connexion WebSocket EventSub pour un streamer
  *
  * Une seule connexion par streamer porte à la fois les récompenses du bingo et
  * les événements du module picker.
  *
  * @param {number} streamerId
- * @returns {Promise<void>}
+ * @param {{force?: boolean}} [options] - force: remplace la connexion existante
+ * @returns {Promise<EventSubConnection|null>} null si le streamer n'a rien à écouter
  */
-export async function connectEventSub(streamerId) {
+export async function connectEventSub(streamerId, { force = false } = {}) {
   const streamer = twitchService.getStreamerById(streamerId);
   if (!streamer) {
     throw new Error('Streamer introuvable');
@@ -55,72 +295,43 @@ export async function connectEventSub(streamerId) {
   // Ni récompense liée, ni module picker actif : rien à écouter
   if (!needsConnection(streamer)) {
     console.log(`[EventSub] Rien à écouter pour streamer ${streamerId}, connexion non nécessaire`);
-    return;
+    return null;
   }
 
-  // Si déjà connecté, ne pas reconnecter
-  if (streamerConnections.has(streamerId)) {
-    console.log(`[EventSub] Déjà connecté pour streamer ${streamerId}`);
-    return;
+  const existing = streamerConnections.get(streamerId);
+  if (existing) {
+    const alive = existing.ws.readyState === WebSocket.CONNECTING
+      || existing.ws.readyState === WebSocket.OPEN;
+
+    if (alive && !force) {
+      console.log(`[EventSub] Déjà connecté pour streamer ${streamerId}`);
+      return existing;
+    }
+
+    console.log(`[EventSub] Remplacement de la connexion existante (streamer ${streamerId})`);
+    retireConnection(streamerId, existing);
   }
 
-  console.log(`[EventSub] Connexion pour streamer ${streamerId}...`);
-
-  const ws = new WebSocket(EVENTSUB_WS_URL);
-
-  ws.on('open', () => {
-    console.log(`[EventSub] WebSocket ouvert pour streamer ${streamerId}`);
-  });
-
-  ws.on('message', async (data) => {
-    try {
-      const message = JSON.parse(data.toString());
-      await handleMessage(message, streamerId, ws);
-    } catch (err) {
-      console.error(`[EventSub] Erreur traitement message:`, err);
-    }
-  });
-
-  ws.on('error', (err) => {
-    console.error(`[EventSub] Erreur WebSocket pour streamer ${streamerId}:`, err);
-  });
-
-  ws.on('close', (code, reason) => {
-    console.log(`[EventSub] WebSocket fermé pour streamer ${streamerId} (${code}): ${reason}`);
-    streamerConnections.delete(streamerId);
-
-    // Code 4003 = "connection unused" = aucune subscription active
-    const currentStreamer = twitchService.getStreamerById(streamerId);
-    if (code === 4003 && !needsConnection(currentStreamer)) {
-      console.log(`[EventSub] Connexion fermée car inutilisée. Reconnexion désactivée.`);
-      return;
-    }
-
-    // Réessayer seulement s'il y a encore quelque chose à écouter
-    if (needsConnection(currentStreamer)) {
-      setTimeout(() => {
-        console.log(`[EventSub] Tentative de reconnexion pour streamer ${streamerId}...`);
-        connectEventSub(streamerId).catch(console.error);
-      }, 5000);
-    }
-  });
-
-  streamerConnections.set(streamerId, ws);
+  return openConnection(streamerId, EVENTSUB_WS_URL, 0);
 }
 
 /**
  * Gère les messages reçus du WebSocket
+ *
+ * @param {Object} message
+ * @param {number} streamerId
+ * @param {EventSubConnection} conn
  */
-async function handleMessage(message, streamerId, ws) {
+async function handleMessage(message, streamerId, conn) {
   const { metadata, payload } = message;
 
   switch (metadata.message_type) {
     case 'session_welcome':
-      await handleSessionWelcome(payload.session, streamerId);
+      await handleSessionWelcome(payload.session, streamerId, conn);
       break;
 
     case 'session_keepalive':
-      // Juste maintenir la connexion, rien à faire
+      // Le chien de garde est déjà réarmé à chaque message reçu
       break;
 
     case 'notification':
@@ -128,10 +339,11 @@ async function handleMessage(message, streamerId, ws) {
       break;
 
     case 'session_reconnect':
-      console.log(`[EventSub] Reconnexion demandée pour streamer ${streamerId}`);
-      // Fermer et rouvrir la connexion
-      ws.close();
-      setTimeout(() => connectEventSub(streamerId), 1000);
+      handleSessionReconnect(payload.session, streamerId, conn);
+      break;
+
+    case 'revocation':
+      console.warn(`[EventSub] Abonnement révoqué (streamer ${streamerId}): ${payload.subscription?.type} — ${payload.subscription?.status}`);
       break;
 
     default:
@@ -140,17 +352,69 @@ async function handleMessage(message, streamerId, ws) {
 }
 
 /**
- * Gère le message de bienvenue avec le session_id
+ * Migre vers la nouvelle URL fournie par Twitch
+ *
+ * Twitch transfère lui-même les abonnements sur la nouvelle session : il ne
+ * faut pas les recréer. L'ancien socket ne se ferme qu'une fois le nouveau
+ * accueilli, et il est marqué « remplacé » pour ne pas déclencher une
+ * reconnexion concurrente.
+ *
+ * @param {Object} session - payload.session du message session_reconnect
+ * @param {number} streamerId
+ * @param {EventSubConnection} conn
  */
-async function handleSessionWelcome(session, streamerId) {
-  const { id: sessionId } = session;
+function handleSessionReconnect(session, streamerId, conn) {
+  const url = session?.reconnect_url || EVENTSUB_WS_URL;
+  console.log(`[EventSub] Migration demandée par Twitch pour streamer ${streamerId}`);
 
-  console.log(`[EventSub] Session welcome pour streamer ${streamerId}, session_id: ${sessionId}`);
+  conn.superseded = true;
+  clearConnectionTimers(conn);
+
+  const next = openConnection(streamerId, url, 0, true);
+
+  next.subscribed.promise
+    .catch(() => {})
+    .then(() => {
+      try {
+        conn.ws.close();
+      } catch {
+        // Socket déjà fermé
+      }
+    });
+}
+
+/**
+ * Gère le message de bienvenue avec le session_id
+ *
+ * @param {Object} session
+ * @param {number} streamerId
+ * @param {EventSubConnection} conn
+ */
+async function handleSessionWelcome(session, streamerId, conn) {
+  const { id: sessionId } = session;
+  const keepalive = session.keepalive_timeout_seconds || DEFAULT_KEEPALIVE_SECONDS;
+
+  conn.sessionId = sessionId;
+  conn.attempt = 0;
+  conn.keepaliveMs = keepalive * 1000 + KEEPALIVE_GRACE_MS;
+  armKeepalive(conn, streamerId);
+
+  console.log(`[EventSub] Session welcome pour streamer ${streamerId}, session_id: ${sessionId} (keepalive ${keepalive}s)`);
 
   // Sauvegarder le session_id
   twitchService.setEventSubSessionId(streamerId, sessionId);
 
-  await createSubscriptions(streamerId, sessionId);
+  if (conn.inherited) {
+    console.log(`[EventSub] Abonnements transférés par Twitch pour streamer ${streamerId}`);
+    conn.subscribed.resolve(subscriptionStatus.get(streamerId) || null);
+    return;
+  }
+
+  try {
+    conn.subscribed.resolve(await createSubscriptions(streamerId, sessionId));
+  } catch (err) {
+    conn.subscribed.reject(err);
+  }
 }
 
 /**
@@ -161,13 +425,13 @@ async function handleSessionWelcome(session, streamerId) {
  *
  * @param {number} streamerId
  * @param {string} sessionId - Session EventSub WebSocket
- * @returns {Promise<void>}
+ * @returns {Promise<Object|null>} Statut des abonnements, null si indisponible
  */
 async function createSubscriptions(streamerId, sessionId) {
   const streamer = twitchService.getStreamerById(streamerId);
   if (!streamer || !streamer.access_token) {
     console.warn(`[EventSub] Pas de token pour streamer ${streamerId}`);
-    return;
+    return null;
   }
 
   let accessToken;
@@ -175,10 +439,10 @@ async function createSubscriptions(streamerId, sessionId) {
     accessToken = await twitchService.getValidAccessToken(streamer);
   } catch (err) {
     console.error(`[EventSub] Impossible de rafraîchir le token du streamer ${streamerId}:`, err.message);
-    return;
+    return null;
   }
 
-  const status = { ok: [], failed: {}, updatedAt: Math.floor(Date.now() / 1000) };
+  const status = { ok: [], failed: {}, sessionLost: false, updatedAt: Math.floor(Date.now() / 1000) };
 
   /**
    * Crée une subscription en traitant le doublon comme un succès
@@ -201,6 +465,10 @@ async function createSubscriptions(streamerId, sessionId) {
         console.log(`[EventSub] Subscription ${type} déjà active pour streamer ${streamerId}`);
         return;
       }
+      // Session périmée : inutile d'insister sur les types suivants, l'appelant
+      // doit rouvrir une connexion.
+      if (isDeadSessionError(err)) status.sessionLost = true;
+
       status.failed[type] = err.message;
       console.error(`[EventSub] Erreur subscription ${type} (streamer ${streamerId}):`, err.message);
     }
@@ -215,8 +483,10 @@ async function createSubscriptions(streamerId, sessionId) {
   }
 
   // --- Picker : prédictions + chat ---
-  if (streamer.picker_enabled) {
+  if (streamer.picker_enabled && !status.sessionLost) {
     for (const type of PICKER_SUBSCRIPTIONS) {
+      if (status.sessionLost) break;
+
       // channel.chat.message exige aussi user_id (l'utilisateur qui lit le chat)
       const condition = type === 'channel.chat.message'
         ? { broadcaster_user_id: streamer.twitch_id, user_id: streamer.twitch_id }
@@ -227,6 +497,7 @@ async function createSubscriptions(streamerId, sessionId) {
   }
 
   subscriptionStatus.set(streamerId, status);
+  return status;
 }
 
 /**
@@ -287,7 +558,8 @@ export async function removePickerSubscriptions(streamerId) {
 export function getSubscriptionStatus(streamerId) {
   const status = subscriptionStatus.get(streamerId);
   return {
-    connected: streamerConnections.has(streamerId),
+    // Une session vivante, pas seulement une entrée dans la map
+    connected: !!getLiveConnection(streamerId),
     ok: status?.ok || [],
     failed: status?.failed || {},
     updatedAt: status?.updatedAt || null
@@ -295,24 +567,67 @@ export function getSubscriptionStatus(streamerId) {
 }
 
 /**
- * Force la recréation des subscriptions (après activation d'un module)
+ * (Re)crée les subscriptions, en repartant d'une connexion neuve si besoin
  *
- * Si le streamer est déjà connecté on réutilise sa session EventSub, sinon on
- * ouvre une nouvelle connexion.
+ * La session en mémoire peut avoir été invalidée par Twitch sans que le socket
+ * l'ait signalé : dans ce cas on rouvre une connexion et on attend son
+ * session_welcome, pour que l'appelant reçoive un statut sincère.
  *
  * @param {number} streamerId
- * @returns {Promise<void>}
+ * @returns {Promise<Object|null>} Statut des abonnements
  */
 export async function refreshSubscriptions(streamerId) {
   const streamer = twitchService.getStreamerById(streamerId);
   if (!streamer) throw new Error('Streamer introuvable');
 
-  if (streamerConnections.has(streamerId) && streamer.eventsub_session_id) {
-    await createSubscriptions(streamerId, streamer.eventsub_session_id);
-    return;
+  const live = getLiveConnection(streamerId);
+
+  if (live) {
+    const status = await createSubscriptions(streamerId, live.sessionId);
+    if (!status?.sessionLost) return status;
+
+    console.warn(`[EventSub] Session ${live.sessionId} refusée par Twitch, reconnexion complète (streamer ${streamerId})`);
+    retireConnection(streamerId, live);
   }
 
-  await connectEventSub(streamerId);
+  return reconnectAndSubscribe(streamerId);
+}
+
+/**
+ * Ouvre une connexion neuve et attend que ses abonnements soient créés
+ *
+ * @param {number} streamerId
+ * @returns {Promise<Object|null>}
+ */
+async function reconnectAndSubscribe(streamerId) {
+  const conn = await connectEventSub(streamerId, { force: true });
+  if (!conn) return null;
+
+  let timer;
+  try {
+    return await Promise.race([
+      conn.subscribed.promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("La connexion EventSub n'a pas répondu à temps")),
+          SUBSCRIBE_TIMEOUT_MS
+        );
+      })
+    ]);
+  } catch (err) {
+    // Remonter l'échec au dashboard plutôt que de lever : le streamer doit voir
+    // pourquoi son module reste muet.
+    const status = {
+      ok: [],
+      failed: { 'connexion EventSub': err.message },
+      sessionLost: false,
+      updatedAt: Math.floor(Date.now() / 1000)
+    };
+    subscriptionStatus.set(streamerId, status);
+    return status;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -608,12 +923,17 @@ export function startAllConnections() {
 
 /**
  * Déconnecte un streamer
+ *
+ * La connexion est retirée avant fermeture pour que son handler 'close' ne
+ * reprogramme pas une reconnexion.
+ *
+ * @param {number} streamerId
  */
 export function disconnectStreamer(streamerId) {
-  const ws = streamerConnections.get(streamerId);
-  if (ws) {
-    ws.close();
-    streamerConnections.delete(streamerId);
+  const conn = streamerConnections.get(streamerId);
+  if (conn) {
+    retireConnection(streamerId, conn);
   }
+  twitchService.setEventSubSessionId(streamerId, null);
   subscriptionStatus.delete(streamerId);
 }

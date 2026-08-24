@@ -675,35 +675,14 @@ router.post('/admin/rewards/link', requireAuth, async (req, res) => {
     // Sauvegarder le reward_id
     twitchService.setBingoRewardId(streamer.id, rewardId);
 
-    // Si on a un session_id EventSub, créer/mettre à jour la subscription
-    if (streamer.eventsub_session_id) {
-      try {
-        // Vérifier si le token est expiré
-        const now = Math.floor(Date.now() / 1000);
-        let accessToken = streamer.access_token;
-
-        if (streamer.token_expires_at && now >= streamer.token_expires_at - 60) {
-          const tokens = await twitchService.refreshAccessToken(streamer.refresh_token);
-          const expiresAt = Math.floor(Date.now() / 1000) + tokens.expires_in;
-          const db = (await import('../database.js')).db;
-          db.prepare(`
-            UPDATE streamers SET access_token = ?, token_expires_at = ? WHERE id = ?
-          `).run(tokens.access_token, expiresAt, streamer.id);
-          accessToken = tokens.access_token;
-        }
-
-        await twitchService.createEventSubSubscription(
-          accessToken,
-          streamer.eventsub_session_id,
-          streamer.twitch_id
-        );
-      } catch (err) {
-        console.error('Erreur création subscription:', err);
-        // Ne pas bloquer, on continue quand même
-      }
-    } else {
-      // Pas de session EventSub, démarrer la connexion
-      await eventsubService.connectEventSub(streamer.id);
+    // Le session_id stocké en base peut être périmé : refreshSubscriptions
+    // vérifie que la session est bien vivante et rouvre une connexion sinon.
+    try {
+      await eventsubService.refreshSubscriptions(streamer.id);
+    } catch (err) {
+      console.error('Erreur création subscription:', err);
+      // Ne pas bloquer : la récompense est liée, EventSub se rattrapera à la
+      // reconnexion automatique.
     }
 
     res.json({ success: true, rewardId });
