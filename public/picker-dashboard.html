@@ -133,8 +133,52 @@
     .activity-sub { font-size: 0.76rem; color: var(--text-muted); }
     .activity-time { margin-left: auto; font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
 
-    .url-row { display: flex; gap: 8px; margin-bottom: 10px; }
-    .url-row .form-input { font-size: 0.78rem; font-family: 'JetBrains Mono', monospace; }
+    /* Chaque lien est présenté comme une carte : à quoi il sert, où le coller,
+       et un bouton dont le libellé dit ce qu'il fait. */
+    .link-card {
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+    }
+    .link-card + .link-card { margin-top: 12px; }
+    .link-card-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+    .link-card-icon { font-size: 1.25rem; line-height: 1.2; }
+    .link-card-name { font-weight: 700; font-size: 0.92rem; color: var(--text-primary); }
+    .link-card-hint {
+      font-size: 0.76rem; color: var(--text-secondary);
+      line-height: 1.45; margin-top: 3px;
+    }
+    .link-card-hint strong { color: var(--text-primary); font-weight: 600; }
+
+    .link-url {
+      width: 100%;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      background: var(--bg-primary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      text-overflow: ellipsis;
+    }
+    .link-url:focus {
+      outline: none;
+      border-color: var(--accent-primary);
+      color: var(--text-secondary);
+    }
+
+    .link-actions { display: flex; gap: 8px; }
+    .link-actions .btn { padding: 9px 10px; font-size: 0.82rem; gap: 6px; }
+    .link-actions .link-copy { flex: 1; }
+    /* La confirmation s'affiche sur le bouton lui-même, pas seulement en toast */
+    .link-copy.copied {
+      background: linear-gradient(135deg, var(--success), #00c77a);
+      color: var(--bg-primary);
+      box-shadow: none;
+      transform: none;
+    }
 
     .empty-state { padding: 48px 24px; text-align: center; }
     .empty-icon { font-size: 4rem; margin-bottom: 20px; }
@@ -289,21 +333,47 @@
           </div>
 
           <div class="panel">
-            <div class="panel-title">Liens à mettre dans OBS</div>
-            <div class="url-row">
-              <input class="form-input" id="url-overlay" readonly>
-              <button class="btn btn-secondary btn-sm" onclick="copyUrl('url-overlay')">📋</button>
+            <div class="panel-title">Liens à copier</div>
+
+            <div class="link-card">
+              <div class="link-card-head">
+                <span class="link-card-icon">🎬</span>
+                <div>
+                  <div class="link-card-name">Overlay pour OBS</div>
+                  <div class="link-card-hint">
+                    Dans OBS : <strong>+ &rarr; Source navigateur</strong>, puis colle ce lien.
+                    Le fond est transparent.
+                  </div>
+                </div>
+              </div>
+              <input class="link-url" id="url-overlay" readonly aria-label="Lien de l'overlay OBS">
+              <div class="link-actions">
+                <button class="btn btn-primary btn-sm link-copy" onclick="copyUrl('url-overlay', this)">
+                  <span class="link-copy-label">📋 Copier le lien</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="openUrl('url-overlay')">👁️ Aperçu</button>
+              </div>
             </div>
-            <p class="text-muted" style="font-size: 0.76rem; margin-bottom: 14px;">
-              Overlay transparent — Browser Source dans OBS.
-            </p>
-            <div class="url-row">
-              <input class="form-input" id="url-live" readonly>
-              <button class="btn btn-secondary btn-sm" onclick="copyUrl('url-live')">📋</button>
+
+            <div class="link-card">
+              <div class="link-card-head">
+                <span class="link-card-icon">🌐</span>
+                <div>
+                  <div class="link-card-name">Page à partager</div>
+                  <div class="link-card-hint">
+                    Même affichage, sur une vraie page web. À donner à ton chat
+                    ou à ouvrir sur un second écran.
+                  </div>
+                </div>
+              </div>
+              <input class="link-url" id="url-live" readonly aria-label="Lien de la page publique">
+              <div class="link-actions">
+                <button class="btn btn-primary btn-sm link-copy" onclick="copyUrl('url-live', this)">
+                  <span class="link-copy-label">📋 Copier le lien</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="openUrl('url-live')">👁️ Aperçu</button>
+              </div>
             </div>
-            <p class="text-muted" style="font-size: 0.76rem;">
-              Page publique — mêmes animations que l'overlay.
-            </p>
           </div>
 
           <div class="panel">
@@ -1234,14 +1304,48 @@
       }
     }
 
-    function copyUrl(id) {
+    function copyUrl(id, button) {
       const input = document.getElementById(id);
       navigator.clipboard.writeText(input.value)
-        .then(() => toast('📋 Lien copié', 'success'))
+        .then(() => {
+          toast('Lien copié ✅', 'success');
+          flashCopied(button);
+        })
         .catch(() => {
+          // Presse-papier refusé (http, permission) : au moins présélectionner
+          input.focus();
           input.select();
-          toast('Sélectionne et copie le lien', 'warning');
+          toast('Le lien est sélectionné, fais Ctrl+C', 'warning');
         });
+    }
+
+    /**
+     * Confirme la copie sur le bouton lui-même, plus lisible qu'un toast seul
+     *
+     * @param {HTMLElement|undefined} button
+     */
+    function flashCopied(button) {
+      const label = button?.querySelector('.link-copy-label');
+      if (!label || button.classList.contains('copied')) return;
+
+      const original = label.textContent;
+      label.textContent = '✓ Copié !';
+      button.classList.add('copied');
+
+      setTimeout(() => {
+        label.textContent = original;
+        button.classList.remove('copied');
+      }, 1800);
+    }
+
+    /**
+     * Ouvre un des liens dans un nouvel onglet, pour vérifier le rendu
+     *
+     * @param {string} id
+     */
+    function openUrl(id) {
+      const url = document.getElementById(id).value;
+      if (url) window.open(url, '_blank', 'noopener');
     }
 
     // ============================================
