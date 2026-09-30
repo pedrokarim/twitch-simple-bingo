@@ -517,29 +517,38 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
   text-overflow: ellipsis;
 }
 
-/* Arrêt de la roulette : la carte prend les couleurs de la victoire */
+/* Angle animable du reflet qui parcourt la bordure de la carte */
+@property --winner-halo-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* Arrêt de la roulette : la carte prend les couleurs de la victoire.
+   Le reflet est peint dans la bordure elle-même (border-box) sous le fond
+   (padding-box) : il suit l'arrondi au lieu de déborder en coins tournants. */
 #winner.locked-in {
-  border-color: var(--picker-success);
+  border-color: transparent;
+  background:
+    linear-gradient(rgba(8, 6, 16, 0.92), rgba(8, 6, 16, 0.92)) padding-box,
+    conic-gradient(
+      from var(--winner-halo-angle),
+      rgba(0, 245, 147, 0.3),
+      #d9fff0 12%,
+      var(--picker-success) 20%,
+      rgba(0, 245, 147, 0.3) 40%,
+      rgba(0, 245, 147, 0.3)
+    ) border-box;
   box-shadow: 0 0 100px rgba(0, 245, 147, 0.45), 0 24px 80px rgba(0, 0, 0, 0.6);
+  animation: spinHalo 2.5s linear infinite;
 }
 #winner.locked-in .winner-number {
   color: var(--picker-success);
   text-shadow: 0 0 50px rgba(0, 245, 147, 0.6);
 }
 
-/* Halo tournant derrière la carte une fois le gagnant figé */
-#winner.locked-in::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 30px;
-  background: conic-gradient(from 0deg, transparent, var(--picker-success), transparent 40%);
-  z-index: -1;
-  animation: spinHalo 2.5s linear infinite;
-}
-
 @keyframes spinHalo {
-  to { transform: rotate(360deg); }
+  to { --winner-halo-angle: 360deg; }
 }
 
 /* ============================================
