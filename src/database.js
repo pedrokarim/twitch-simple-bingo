@@ -175,7 +175,89 @@ db.exec(`
     FOREIGN KEY (session_id) REFERENCES picker_sessions(id)
   );
 
+  -- ============================================
+  -- MODULE PREDICTION WHEEL
+  -- Chaque prédiction Twitch est archivée avec ses issues et ses parieurs ;
+  -- le streamer tire ensuite un ou plusieurs gagnants parmi les parieurs de
+  -- l'issue gagnante, avec une roue affichée sur le dashboard et l'overlay.
+  -- ============================================
+
+  -- Prédictions archivées (reçues par EventSub, importées ou simulées)
+  CREATE TABLE IF NOT EXISTS wheel_predictions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    streamer_id INTEGER NOT NULL,
+    prediction_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    winning_outcome_id TEXT,
+    source TEXT NOT NULL DEFAULT 'eventsub',
+    winners_target INTEGER NOT NULL DEFAULT 1,
+    draw_mode TEXT NOT NULL DEFAULT 'auto',
+    verified_only INTEGER NOT NULL DEFAULT 0,
+    started_at INTEGER,
+    locked_at INTEGER,
+    ended_at INTEGER,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (streamer_id) REFERENCES streamers(id),
+    UNIQUE(streamer_id, prediction_id)
+  );
+
+  -- Issues d'une prédiction (2 à 10 chez Twitch)
+  CREATE TABLE IF NOT EXISTS wheel_outcomes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    prediction_row_id INTEGER NOT NULL,
+    outcome_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    color TEXT,
+    position INTEGER NOT NULL,
+    users INTEGER NOT NULL DEFAULT 0,
+    channel_points INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (prediction_row_id) REFERENCES wheel_predictions(id),
+    UNIQUE(prediction_row_id, outcome_id)
+  );
+
+  -- Parieurs connus : Twitch n'expose que les plus gros miseurs, le reste
+  -- vient des déclarations dans le chat ou d'un ajout manuel du streamer.
+  CREATE TABLE IF NOT EXISTS wheel_participants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    prediction_row_id INTEGER NOT NULL,
+    twitch_id TEXT NOT NULL,
+    twitch_login TEXT NOT NULL,
+    twitch_name TEXT NOT NULL,
+    outcome_id TEXT,
+    channel_points_used INTEGER,
+    channel_points_won INTEGER,
+    source TEXT NOT NULL DEFAULT 'twitch',
+    verified INTEGER NOT NULL DEFAULT 0,
+    excluded INTEGER NOT NULL DEFAULT 0,
+    shuffle_key INTEGER NOT NULL,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (prediction_row_id) REFERENCES wheel_predictions(id),
+    UNIQUE(prediction_row_id, twitch_id)
+  );
+
+  -- Tirages : un tour de roue = une ligne. Un gagnant absent passe en
+  -- « rerolled » et sort du tirage sans effacer la trace.
+  CREATE TABLE IF NOT EXISTS wheel_draws (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    prediction_row_id INTEGER NOT NULL,
+    participant_id INTEGER NOT NULL,
+    twitch_id TEXT NOT NULL,
+    twitch_login TEXT NOT NULL,
+    twitch_name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'won',
+    pool_size INTEGER NOT NULL,
+    mode TEXT NOT NULL,
+    drawn_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (prediction_row_id) REFERENCES wheel_predictions(id),
+    FOREIGN KEY (participant_id) REFERENCES wheel_participants(id)
+  );
+
   -- Index pour les recherches fréquentes
+  CREATE INDEX IF NOT EXISTS idx_wheel_predictions_streamer ON wheel_predictions(streamer_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_wheel_outcomes_prediction ON wheel_outcomes(prediction_row_id, position);
+  CREATE INDEX IF NOT EXISTS idx_wheel_participants_prediction ON wheel_participants(prediction_row_id, outcome_id);
+  CREATE INDEX IF NOT EXISTS idx_wheel_draws_prediction ON wheel_draws(prediction_row_id, id);
   CREATE INDEX IF NOT EXISTS idx_activity_event ON activity_logs(event_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_picker_sessions_streamer ON picker_sessions(streamer_id, status);
   CREATE INDEX IF NOT EXISTS idx_picker_numbers_session ON picker_numbers(session_id, created_at DESC);
@@ -263,6 +345,25 @@ try {
 try {
   db.exec(`ALTER TABLE picker_sessions ADD COLUMN winner_declared_at INTEGER`);
   console.log('✓ Migration: colonne winner_declared_at ajoutée');
+} catch (e) { }
+
+// --- Module Prediction Wheel ---
+
+try {
+  db.exec(`ALTER TABLE streamers ADD COLUMN wheel_enabled INTEGER NOT NULL DEFAULT 0`);
+  console.log('✓ Migration: colonne wheel_enabled ajoutée');
+} catch (e) { }
+
+// Accepter les déclarations « !pari <issue> » dans le chat
+try {
+  db.exec(`ALTER TABLE streamers ADD COLUMN wheel_chat_entries INTEGER NOT NULL DEFAULT 1`);
+  console.log('✓ Migration: colonne wheel_chat_entries ajoutée');
+} catch (e) { }
+
+// Prédiction actuellement affichée sur l'overlay (NULL = overlay vide)
+try {
+  db.exec(`ALTER TABLE streamers ADD COLUMN wheel_staged_prediction INTEGER`);
+  console.log('✓ Migration: colonne wheel_staged_prediction ajoutée');
 } catch (e) { }
 
 console.log('✓ Base de données initialisée');

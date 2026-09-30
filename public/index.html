@@ -14,7 +14,8 @@
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 20px;
-      max-width: 900px;
+      /* Trois cartes de 300 px et leurs gouttières tiennent sur une ligne */
+      max-width: 1100px;
       margin: 0 auto;
     }
 
@@ -108,7 +109,7 @@
 
       <!-- Les deux modules du site -->
       <section id="modules" style="padding: 40px 0 20px;">
-        <h2 style="text-align: center; font-size: 1.8rem; margin-bottom: 8px;">Deux modules, un seul compte</h2>
+        <h2 style="text-align: center; font-size: 1.8rem; margin-bottom: 8px;">Trois modules, un seul compte</h2>
         <p class="text-muted" style="text-align: center; margin-bottom: 32px;">
           Connecte ta chaîne une fois, active ce dont tu as besoin.
         </p>
@@ -142,6 +143,21 @@
               <li>Overlay OBS animé : bulles, séries, jalons, récap final</li>
             </ul>
             <a href="#picker-how" class="btn btn-secondary" style="width: 100%;">Comment ça marche ?</a>
+          </div>
+
+          <div class="card module-card">
+            <div class="module-icon">🎡</div>
+            <h3 class="module-title">Prediction Wheel</h3>
+            <p class="text-muted module-desc">
+              Chaque prédiction est archivée avec ses parieurs. Une fois terminée,
+              tu tires un ou plusieurs gagnants parmi ceux qui avaient vu juste.
+            </p>
+            <ul class="module-points">
+              <li>Historique des prédictions et de leurs parieurs</li>
+              <li>Roue de la fortune, ou machine à sous quand il y a foule</li>
+              <li>Overlay OBS : même roue, même gagnant, en direct</li>
+            </ul>
+            <a href="/dashboard/wheel" class="btn btn-secondary" style="width: 100%;">Ouvrir le module</a>
           </div>
         </div>
       </section>
@@ -286,6 +302,7 @@
           nav.innerHTML = `
             <a href="/dashboard" class="btn btn-secondary text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">🎲 Bingo</a>
             <a href="/picker" class="btn btn-secondary text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">🎯 Picker</a>
+            <a href="/dashboard/wheel" class="btn btn-secondary text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">🎡 Wheel</a>
             <div class="user-info flex items-center gap-2 md:gap-3 px-2 md:px-4 py-1 md:py-2">
               <div class="user-avatar w-6 h-6 md:w-8 md:h-8">${avatarHtml}</div>
               <span class="user-name text-xs md:text-sm">${user.displayName}</span>
@@ -300,6 +317,9 @@
             </a>
             <a href="/picker" class="btn btn-primary btn-lg">
               🎯 Dashboard Picker
+            </a>
+            <a href="/dashboard/wheel" class="btn btn-primary btn-lg">
+              🎡 Dashboard Wheel
             </a>
           `;
         } else {

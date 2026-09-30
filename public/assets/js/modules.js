@@ -17,6 +17,12 @@ const SITE_MODULES = [
     label: 'Number Picker',
     icon: '🎯',
     description: 'Prédictions et numéros dans le chat'
+  },
+  {
+    id: 'wheel',
+    label: 'Prediction Wheel',
+    icon: '🎡',
+    description: 'Tirage au sort parmi les parieurs gagnants'
   }
 ];
 

@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prediction Wheel – Dashboard</title>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/dialog.css">
+  <link rel="stylesheet" href="/assets/css/wheel-stage.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="/assets/js/dialog.js"></script>
+  <script src="/assets/js/modules.js"></script>
+  <script src="/assets/js/url-state.js"></script>
+  <script src="/assets/js/select.js"></script>
+  <script src="/assets/js/wheel-stage.js"></script>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎡</text></svg>">
+  <style>
+    .wheel-layout {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 24px;
+      padding: 24px;
+      align-items: start;
+    }
+    @media (max-width: 1100px) { .wheel-layout { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .panel-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .alert {
+      display: flex; gap: 14px; align-items: flex-start;
+      padding: 16px 20px; margin: 0 24px;
+      border-radius: var(--radius-lg);
+    }
+    .alert + .alert { margin-top: 12px; }
+    .alert-icon { font-size: 1.6rem; line-height: 1; }
+    .alert-title { font-weight: 700; margin-bottom: 4px; }
+    .alert-body { font-size: 0.9rem; color: var(--text-secondary); }
+    .alert.warning { background: rgba(255,184,0,0.12); border: 1px solid var(--warning); }
+    .alert.danger { background: rgba(255,71,71,0.12); border: 1px solid var(--danger); }
+    .alert.info { background: rgba(145,71,255,0.1); border: 1px solid var(--border-accent); }
+
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 12px 0;
+    }
+    .switch-row + .switch-row { border-top: 1px solid var(--border); }
+    .switch-label { font-weight: 600; }
+    .switch-hint { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+
+    .switch {
+      position: relative; flex-shrink: 0;
+      width: 52px; height: 28px; border-radius: 999px;
+      background: var(--bg-tertiary); border: 1px solid var(--border);
+      cursor: pointer; transition: background 0.25s ease, border-color 0.25s ease;
+    }
+    .switch::after {
+      content: ''; position: absolute; top: 3px; left: 3px;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--text-secondary);
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease;
+    }
+    .switch.on { background: var(--accent-primary); border-color: var(--accent-primary); }
+    .switch.on::after { transform: translateX(24px); background: #fff; }
+    .switch.disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status-dot { display: inline-flex; align-items: center; gap: 7px; font-size: 0.82rem; font-weight: 600; }
+    .status-dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); }
+    .status-dot.ok::before { background: var(--success); box-shadow: 0 0 10px var(--success-glow); }
+    .status-dot.ko::before { background: var(--danger); box-shadow: 0 0 10px var(--danger-glow); }
+
+    .url-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .url-row .form-input { font-size: 0.78rem; font-family: 'JetBrains Mono', monospace; }
+
+    .empty-state { padding: 48px 24px; text-align: center; }
+    .empty-icon { font-size: 4rem; margin-bottom: 20px; }
+
+    .badge.canceled { background: rgba(255, 71, 71, 0.15); color: var(--danger); }
+
+    /* Issues de la prédiction */
+    .outcome-row {
+      position: relative;
+      display: flex; align-items: center; gap: 14px;
+      padding: 12px 14px; border-radius: var(--radius-md);
+      background: var(--bg-tertiary); border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .outcome-row + .outcome-row { margin-top: 8px; }
+    .outcome-row.winner { border-color: var(--success); box-shadow: 0 0 18px var(--success-glow); }
+    .outcome-bar {
+      position: absolute; inset: 0 auto 0 0;
+      background: var(--outcome-color); opacity: 0.16;
+      transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .outcome-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--outcome-color); flex-shrink: 0; position: relative; }
+    .outcome-title { font-weight: 700; flex: 1; min-width: 0; position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .outcome-meta { font-size: 0.8rem; color: var(--text-secondary); position: relative; white-space: nowrap; }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1400px) { .detail-grid { grid-template-columns: 1fr; } }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .stepper { display: flex; align-items: stretch; }
+    .stepper .form-input { text-align: center; border-radius: 0; font-weight: 700; }
+    .stepper button {
+      width: 42px; flex-shrink: 0;
+      background: var(--bg-tertiary); color: var(--text-primary);
+      border: 1px solid var(--border); cursor: pointer; font-size: 1.1rem; font-weight: 700;
+    }
+    .stepper button:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+    .stepper button:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+    .stepper button:hover { background: var(--bg-hover); }
+
+    .draw-warning {
+      display: flex; gap: 10px; align-items: flex-start;
+      margin-top: 16px; padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 184, 0, 0.1);
+      border: 1px solid rgba(255, 184, 0, 0.45);
+      font-size: 0.84rem; line-height: 1.5;
+    }
+    .draw-warning code { color: var(--text-primary); }
+
+    .spin-button {
+      width: 100%; margin-top: 16px; padding: 18px;
+      font-size: 1.15rem; font-weight: 800;
+      background: linear-gradient(135deg, #ffcf3f, #ff9d00);
+      color: #1a0f00; border: none; border-radius: var(--radius-md);
+      box-shadow: 0 10px 30px rgba(255, 184, 0, 0.35);
+      cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+    .spin-button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 36px rgba(255, 184, 0, 0.45); }
+    .spin-button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+
+    .draw-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+    .draw-row + .draw-row { border-top: 1px solid var(--border); }
+    .draw-order {
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; color: #1a0f00;
+      background: radial-gradient(circle at 35% 30%, #fff6d5, #ffd24a 50%, #c47f00);
+    }
+    .draw-row.rerolled { opacity: 0.55; }
+    .draw-row.rerolled .draw-order { background: var(--bg-hover); color: var(--text-secondary); }
+    .draw-name { font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .draw-meta { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+
+    /* Liste des parieurs */
+    .participants-list { max-height: 560px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+    .participant-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 4px; border-bottom: 1px solid var(--border);
+    }
+    .participant-row.excluded .participant-name { text-decoration: line-through; color: var(--text-muted); }
+    .participant-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--outcome-color, var(--text-muted)); }
+    .participant-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .participant-tags { display: flex; gap: 4px; flex-shrink: 0; }
+    .tag {
+      font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: var(--bg-tertiary); color: var(--text-secondary); white-space: nowrap;
+    }
+    .tag.verified { background: rgba(0, 245, 147, 0.14); color: var(--success); }
+    .tag.won { background: rgba(255, 210, 74, 0.18); color: #ffd24a; }
+    .tag.absent { background: rgba(255, 71, 71, 0.14); color: var(--danger); }
+    .participant-points { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; min-width: 64px; text-align: right; }
+    .participant-toggle {
+      flex-shrink: 0; width: 30px; height: 30px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg-tertiary);
+      color: var(--text-secondary); cursor: pointer;
+    }
+    .participant-toggle:hover { border-color: var(--border-accent); color: var(--text-primary); }
+
+    .segmented { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--bg-tertiary); border: 1px solid var(--border); }
+    .segmented button {
+      flex: 1; padding: 6px 12px; border: none; border-radius: 999px;
+      background: none; color: var(--text-secondary); font-family: inherit; font-weight: 600; font-size: 0.82rem; cursor: pointer;
+    }
+    .segmented button.active { background: var(--accent-primary); color: #fff; }
+
+    .coverage {
+      font-size: 0.8rem; color: var(--text-secondary); line-height: 1.5;
+      padding: 10px 12px; border-radius: var(--radius-md);
+      background: rgba(145, 71, 255, 0.08); border: 1px dashed var(--border-accent);
+      margin-bottom: 14px;
+    }
+    .coverage code { color: var(--text-primary); }
+
+    .staged-banner {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: var(--radius-md);
+      background: rgba(0, 245, 147, 0.1); border: 1px solid rgba(0, 245, 147, 0.4);
+      font-size: 0.85rem; margin-bottom: 10px;
+    }
+    .staged-banner strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .stage-box {
+      padding: 12px 16px 20px; border-radius: var(--radius-lg);
+      background:
+        radial-gradient(ellipse at 20% 0%, rgba(145, 71, 255, 0.22) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 100%, rgba(0, 245, 147, 0.08) 0%, transparent 55%),
+        #12121a;
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="container header-content" style="max-width: none;">
+        <a href="/" class="logo">
+          <div class="logo-icon">🎡</div>
+          <div class="logo-text">Prediction<span>Wheel</span></div>
+        </a>
+        <div id="module-nav"></div>
+        <div class="nav" style="display: flex; align-items: center; gap: 12px;">
+          <div class="user-info">
+            <div class="user-avatar" id="user-avatar"></div>
+            <span class="user-name" id="user-name">…</span>
+          </div>
+          <a href="/auth/logout" class="btn btn-secondary btn-sm">Déconnexion</a>
+        </div>
+      </div>
+    </header>
+
+    <div id="alerts" style="padding-top: 24px;"></div>
+
+    <div class="wheel-layout">
+      <div>
+        <!-- La barre d'outils vit hors de la zone re-rendue : le champ de
+             recherche garde ainsi son focus pendant la frappe. -->
+        <div class="table-toolbar" id="list-toolbar">
+          <div class="table-search">
+            <input class="form-input" id="list-search" placeholder="Rechercher une prédiction, une issue, un gagnant…">
+          </div>
+          <div style="width: 220px;">
+            <select id="list-sort" data-select>
+              <option value="recent" data-icon="🕒">Plus récentes</option>
+              <option value="ancien" data-icon="🕰️">Plus anciennes</option>
+              <option value="parieurs" data-icon="👥">Plus de parieurs</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="main-zone">
+          <div class="empty-state"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="panel-title">Module</div>
+          <div class="switch-row">
+            <div>
+              <div class="switch-label">Prediction Wheel</div>
+              <div class="switch-hint">Archive chaque prédiction et ses parieurs</div>
+            </div>
+            <div class="switch" id="switch-enabled" onclick="toggleEnabled()"></div>
+          </div>
+          <div class="switch-row">
+            <div>
+              <div class="switch-label">Déclarations dans le chat</div>
+              <div class="switch-hint" id="chat-hint">Les viewers tapent <code>!pari 1</code> pendant la prédiction</div>
+            </div>
+            <div class="switch" id="switch-chat" onclick="toggleChatEntries()"></div>
+          </div>
+          <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
+            <div class="status-dot" id="eventsub-dot">EventSub : …</div>
+            <button class="btn btn-secondary btn-sm" onclick="reconnectEventSub()">🔄 Relancer EventSub</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Overlay OBS</div>
+          <div id="staged-zone"></div>
+          <div class="url-row">
+            <input class="form-input" id="url-overlay" readonly>
+            <button class="btn btn-secondary btn-sm" onclick="copyUrl('url-overlay')">📋</button>
+          </div>
+          <p class="text-muted" style="font-size: 0.76rem;">
+            Browser Source 1920×1080, fond transparent. La roue n'apparaît que
+            pendant un tirage. Ajoute <code>?preview</code> pour tester dans un navigateur,
+            <code>?mute</code> pour couper le son.
+          </p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Rattrapage</div>
+          <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
+            Récupère les 25 dernières prédictions de ta chaîne, y compris celles faites
+            quand le module était éteint.
+          </p>
+          <button class="btn btn-secondary" style="width: 100%;" id="import-button" onclick="importPredictions()">
+            📥 Importer depuis Twitch
+          </button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">🧪 Simulation</div>
+          <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
+            Crée une prédiction terminée avec de faux parieurs gagnants.
+          </p>
+          <div style="margin-bottom: 8px;">
+            <select id="sim-count" data-select>
+              <option value="6" data-icon="🎡">6 parieurs – roue avec pseudos</option>
+              <option value="24" data-icon="🎡">24 parieurs – roue avec pseudos</option>
+              <option value="80" data-icon="🎯">80 parieurs – roue fine</option>
+              <option value="400" data-icon="🎰">400 parieurs – machine à sous</option>
+            </select>
+          </div>
+          <button class="btn btn-secondary" style="width: 100%;" onclick="simulate()">Créer une prédiction de test</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+  <script>
+    // ============================================
+    // ÉTAT
+    // ============================================
+
+    let status = null;        // /api/wheel/admin/status
+    let predictions = [];     // historique
+    let detail = null;        // prédiction ouverte
+    let stage = null;         // WheelStage de l'aperçu
+    let stagePredictionId = null;
+    let participantFilter = 'winning';
+    let participantQuery = '';
+    let refreshPending = false;
+    let refreshTimer = null;
+    let ws = null;
+
+    const OUTCOME_COLORS = { blue: '#387aff', pink: '#f5009b' };
+    const PARTICIPANTS_SHOWN = 300;
+
+    // ============================================
+    // OUTILS
+    // ============================================
+
+    function toast(text, type = 'info') {
+      const colors = {
+        info: 'var(--accent-primary)',
+        success: 'var(--success)',
+        error: 'var(--danger)',
+        warning: 'var(--warning)'
+      };
+      Toastify({
+        text, duration: 3500, gravity: 'top', position: 'right',
+        style: { background: colors[type] || colors.info, borderRadius: '12px', padding: '16px' }
+      }).showToast();
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatDate(unix) {
+      if (!unix) return '–';
+      return new Date(unix * 1000).toLocaleString('fr-FR', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+    }
+
+    function formatNumber(value) {
+      return Number(value || 0).toLocaleString('fr-FR');
+    }
+
+    function plural(count, word) {
+      return `${formatNumber(count)} ${word}${count > 1 ? 's' : ''}`;
+    }
+
+    function outcomeColor(color) {
+      return OUTCOME_COLORS[color] || 'var(--accent-primary)';
+    }
+
+    async function api(url, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const err = new Error(data.message || data.error || `Erreur ${response.status}`);
+        err.code = data.error;
+        throw err;
+      }
+      return data;
+    }
+
+    function readSoundPreference() {
+      try {
+        return localStorage.getItem('wheel-sound') !== 'off';
+      } catch (err) {
+        return true;
+      }
+    }
+
+    function writeSoundPreference(enabled) {
+      try {
+        localStorage.setItem('wheel-sound', enabled ? 'on' : 'off');
+      } catch (err) {
+        // Stockage indisponible (navigation privée) : le réglage vaut pour la page
+      }
+    }
+
+    const STATUS_BADGES = {
+      active: '<span class="badge collecting">🟢 Paris ouverts</span>',
+      locked: '<span class="badge locked">🔒 Verrouillée</span>',
+      resolved: '<span class="badge ended">🏁 Terminée</span>',
+      canceled: '<span class="badge canceled">↩️ Annulée</span>'
+    };
+
+    const SOURCE_LABELS = {
+      eventsub: 'Reçue en direct',
+      import: 'Importée depuis Twitch',
+      simulation: 'Prédiction de test'
+    };
+
+    // ============================================
+    // CHARGEMENT
+    // ============================================
+
+    async function loadUser() {
+      try {
+        const user = await api('/auth/me');
+        document.getElementById('user-name').textContent = user.displayName;
+        document.getElementById('user-avatar').innerHTML = user.profileImageUrl
+          ? `<img src="${escapeHtml(user.profileImageUrl)}" alt="" class="user-avatar-img">`
+          : `<div class="user-avatar-fallback">${escapeHtml(user.displayName.charAt(0).toUpperCase())}</div>`;
+      } catch (err) {
+        window.location.href = '/auth/login';
+      }
+    }
+
+    async function loadStatus() {
+      status = await api('/api/wheel/admin/status');
+      renderAlerts();
+      renderSettings();
+      connectSocket();
+    }
+
+    async function loadPredictions() {
+      predictions = await api('/api/wheel/admin/predictions?limit=300');
+    }
+
+    async function loadDetail(id) {
+      detail = await api(`/api/wheel/admin/predictions/${id}`);
+    }
+
+    /**
+     * Recharge ce qui est affiché, sans interrompre une roue qui tourne
+     */
+    function scheduleRefresh() {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(async () => {
+        if (stage?.isBusy()) {
+          refreshPending = true;
+          return;
+        }
+        try {
+          const id = UrlState.getInt('prediction', 0);
+          if (id) {
+            await loadDetail(id);
+            renderDetail();
+          } else {
+            await loadPredictions();
+            renderList();
+          }
+        } catch (err) {
+          console.error('Erreur rafraîchissement:', err);
+        }
+      }, 350);
+    }
+
+    // ============================================
+    // RENDU — PANNEAU LATÉRAL
+    // ============================================
+
+    function renderAlerts() {
+      const alerts = [];
+
+      if (!status.scopes.ok) {
+        alerts.push(`
+          <div class="alert warning">
+            <span class="alert-icon">🔑</span>
+            <div style="flex: 1;">
+              <div class="alert-title">Reconnecte ton compte Twitch</div>
+              <div class="alert-body">
+                Il manque l'autorisation de lire ${escapeHtml(status.scopes.missing.join(', '))}.
+                Une reconnexion suffit, ton historique est conservé.
+              </div>
+              <a href="/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}"
+                 class="btn btn-primary btn-sm mt-4">Reconnecter mon compte</a>
+            </div>
+          </div>
+        `);
+      }
+
+      const failed = Object.entries(status.eventsub.failed || {});
+      if (status.enabled && failed.length > 0) {
+        alerts.push(`
+          <div class="alert danger">
+            <span class="alert-icon">⚠️</span>
+            <div style="flex: 1;">
+              <div class="alert-title">Certains abonnements EventSub ont échoué</div>
+              <div class="alert-body">
+                ${failed.map(([type, message]) =>
+                  `<div><code>${escapeHtml(type)}</code> – ${escapeHtml(message)}</div>`
+                ).join('')}
+              </div>
+            </div>
+          </div>
+        `);
+      }
+
+      document.getElementById('alerts').innerHTML = alerts.join('');
+    }
+
+    function renderSettings() {
+      const enabledSwitch = document.getElementById('switch-enabled');
+      enabledSwitch.classList.toggle('on', status.enabled);
+      enabledSwitch.classList.toggle('disabled', !status.scopes.ok);
+      document.getElementById('switch-chat').classList.toggle('on', status.chatEntries);
+      document.getElementById('chat-hint').innerHTML =
+        `Les viewers tapent <code>${escapeHtml(status.chatCommand)} 1</code> pendant la prédiction`;
+
+      const dot = document.getElementById('eventsub-dot');
+      if (!status.enabled) {
+        dot.className = 'status-dot';
+        dot.textContent = 'EventSub : module désactivé';
+      } else if (status.eventsub.connected && Object.keys(status.eventsub.failed).length === 0) {
+        dot.className = 'status-dot ok';
+        dot.textContent = `EventSub : ${status.eventsub.ok.length} abonnements actifs`;
+      } else {
+        dot.className = 'status-dot ko';
+        dot.textContent = status.eventsub.connected ? 'EventSub : partiellement actif' : 'EventSub : déconnecté';
+      }
+
+      document.getElementById('url-overlay').value = `${status.baseUrl}/wheel/overlay/${status.twitchLogin}`;
+      renderStagedZone();
+    }
+
+    function renderStagedZone() {
+      const zone = document.getElementById('staged-zone');
+      const staged = predictions.find(p => p.id === status.stagedPredictionId)
+        || (detail?.prediction.id === status.stagedPredictionId ? detail.prediction : null);
+
+      if (!status.stagedPredictionId) {
+        zone.innerHTML = '';
+        return;
+      }
+
+      zone.innerHTML = `
+        <div class="staged-banner">
+          <span>📺</span>
+          <strong>${escapeHtml(staged?.title || 'Une prédiction')}</strong>
+          <button class="btn btn-secondary btn-sm" onclick="setStaged(${status.stagedPredictionId}, false)">Masquer</button>
+        </div>
+      `;
+    }
+
+    // ============================================
+    // RENDU — LISTE
+    // ============================================
+
+    function render() {
+      const id = UrlState.getInt('prediction', 0);
+      document.getElementById('list-toolbar').classList.toggle('hidden', !!id);
+
+      if (id) {
+        if (!detail || detail.prediction.id !== id) {
+          document.getElementById('main-zone').innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
+          loadDetail(id).then(renderDetail).catch(err => {
+            document.getElementById('main-zone').innerHTML =
+              `<div class="table-empty">Erreur : ${escapeHtml(err.message)}</div>`;
+          });
+        } else {
+          renderDetail();
+        }
+        return;
+      }
+
+      detail = null;
+      stage = null;
+      stagePredictionId = null;
+      renderList();
+    }
+
+    function renderList() {
+      const zone = document.getElementById('main-zone');
+
+      if (predictions.length === 0) {
+        zone.innerHTML = `
+          <div class="card empty-state">
+            <div class="empty-icon">🎡</div>
+            <h2 style="margin-bottom: 8px;">Aucune prédiction pour le moment</h2>
+            <p class="text-muted mb-6" style="max-width: 520px; margin-left: auto; margin-right: auto;">
+              ${status.enabled
+                ? 'Lance une prédiction sur Twitch : elle apparaîtra ici avec ses parieurs dès qu\'elle démarre. Tu peux aussi importer les précédentes.'
+                : 'Active le module dans le panneau de droite pour archiver tes prochaines prédictions.'}
+            </p>
+            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+              <button class="btn btn-primary" onclick="importPredictions()">📥 Importer depuis Twitch</button>
+              <button class="btn btn-secondary" onclick="simulate()">🧪 Prédiction de test</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const rows = predictions.map(p => ({
+        ...p,
+        winners_label: p.winner_names || '',
+        date_label: formatDate(p.started_at || p.created_at)
+      }));
+
+      const table = applyTableState(rows, {
+        searchFields: ['title', 'winning_outcome_title', 'winners_label', 'date_label'],
+        sorters: {
+          recent: (a, b) => (b.started_at || b.created_at) - (a.started_at || a.created_at),
+          ancien: (a, b) => (a.started_at || a.created_at) - (b.started_at || b.created_at),
+          parieurs: (a, b) => b.known_participants - a.known_participants
+        },
+        defaultSort: 'recent',
+        perPage: 12
+      });
+
+      zone.innerHTML = `
+        <div class="card" style="padding: 8px 0 0;">
+          ${table.rows.length === 0 ? `
+            <div class="table-empty">Aucun résultat pour cette recherche.</div>
+          ` : `
+            <div style="overflow-x: auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Prédiction</th>
+                    <th>Date</th>
+                    <th>Issue gagnante</th>
+                    <th>Parieurs</th>
+                    <th>Gagnants tirés</th>
+                    <th>Statut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${table.rows.map(p => `
+                    <tr class="clickable" data-prediction="${p.id}">
+                      <td>
+                        <strong>${escapeHtml(p.title)}</strong>
+                        ${p.id === status.stagedPredictionId ? ' <span class="badge collecting">📺 À l\'écran</span>' : ''}
+                        ${p.source === 'simulation' ? ' <span class="badge neutral">🧪 Test</span>' : ''}
+                      </td>
+                      <td class="text-muted">${escapeHtml(p.date_label)}</td>
+                      <td>${p.winning_outcome_title
+                        ? `<span style="color: ${outcomeColor(p.winning_outcome_color)}">●</span> ${escapeHtml(p.winning_outcome_title)}`
+                        : '<span class="text-muted">–</span>'}</td>
+                      <td>
+                        ${formatNumber(p.known_participants)}
+                        <span class="text-muted" style="font-size: 0.78rem;">/ ${formatNumber(p.total_users)} votants</span>
+                      </td>
+                      <td>${p.winner_names
+                        ? `👑 ${escapeHtml(p.winner_names)}`
+                        : '<span class="text-muted">–</span>'}</td>
+                      <td>${STATUS_BADGES[p.status] || escapeHtml(p.status)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+
+        ${table.pageCount > 1 ? `
+          <div class="pagination">
+            <span class="pagination-info">
+              Page ${table.page} sur ${table.pageCount} – ${plural(table.filtered, 'prédiction')}
+            </span>
+            <div class="pagination-controls">
+              <button class="btn btn-secondary btn-sm" ${table.page <= 1 ? 'disabled' : ''} data-page="${table.page - 1}">← Précédent</button>
+              <button class="btn btn-secondary btn-sm" ${table.page >= table.pageCount ? 'disabled' : ''} data-page="${table.page + 1}">Suivant →</button>
+            </div>
+          </div>
+        ` : ''}
+      `;
+
+      zone.querySelectorAll('[data-prediction]').forEach(row => {
+        row.addEventListener('click', () => UrlState.set({ prediction: row.dataset.prediction }));
+      });
+      zone.querySelectorAll('[data-page]').forEach(btn => {
+        btn.addEventListener('click', () => UrlState.set({ page: btn.dataset.page }));
+      });
+    }
+
+    // ============================================
+    // RENDU — DÉTAIL D'UNE PRÉDICTION
+    // ============================================
+
+    /**
+     * Construit l'état attendu par WheelStage à partir du détail admin
+     *
+     * @param {Object} d - Détail renvoyé par l'API
+     * @returns {Object}
+     */
+    function toStageState(d) {
+      const winning = d.outcomes.find(o => o.isWinner);
+      const people = d.pool.people.map(p => ({ name: p.name, login: p.login }));
+
+      return {
+        status: 'staged',
+        prediction: {
+          id: d.prediction.id,
+          title: d.prediction.title,
+          status: d.prediction.status,
+          winningOutcome: winning ? { title: winning.title, color: winning.color } : null
+        },
+        mode: d.pool.mode,
+        poolSize: d.pool.size,
+        // La machine à sous n'affiche au repos qu'un échantillon
+        pool: d.pool.mode === 'wheel' ? people : people.slice(0, 40),
+        winnersTarget: d.prediction.winnersTarget,
+        winners: d.draws.filter(dr => dr.status === 'won').map(dr => ({ order: dr.order, name: dr.name, login: dr.login }))
+      };
+    }
+
+    /**
+     * Pourquoi le bouton de tirage est bloqué, ou null s'il est utilisable
+     *
+     * @param {Object} d
+     * @returns {string|null}
+     */
+    function spinBlocker(d) {
+      if (d.prediction.status === 'active') return '⏳ Paris encore ouverts';
+      if (!d.prediction.winningOutcomeId) return 'Choisis d\'abord l\'issue gagnante';
+      if (d.stats.winnersDrawn >= d.prediction.winnersTarget) return '✅ Tous les gagnants sont tirés';
+      if (d.pool.size === 0) return 'Plus personne à tirer';
+      return null;
+    }
+
+    function renderDetail() {
+      if (!detail) return;
+      const zone = document.getElementById('main-zone');
+      const d = detail;
+      const p = d.prediction;
+
+      // Ne pas reconstruire la scène pendant qu'elle tourne : on garde l'élément
+      const keepStage = stage && stagePredictionId === p.id && document.getElementById('stage-root');
+      const stageElement = keepStage ? document.getElementById('stage-root') : null;
+
+      const maxUsers = Math.max(1, ...d.outcomes.map(o => o.users));
+      const blocker = spinBlocker(d);
+      const wonDraws = d.draws.filter(dr => dr.status === 'won');
+      const nextOrder = wonDraws.length + 1;
+      const soundOn = readSoundPreference();
+
+      zone.innerHTML = `
+        <button class="btn btn-secondary btn-sm mb-4" id="back-to-list">← Retour aux prédictions</button>
+
+        <div class="card mb-4">
+          <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
+            <div style="min-width: 0;">
+              <h2 class="card-title">${escapeHtml(p.title)}</h2>
+              <p class="card-subtitle">
+                ${escapeHtml(SOURCE_LABELS[p.source] || p.source)} – ${escapeHtml(formatDate(p.startedAt || p.createdAt))}
+                ${p.endedAt ? ` – terminée le ${escapeHtml(formatDate(p.endedAt))}` : ''}
+              </p>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              ${STATUS_BADGES[p.status] || ''}
+              <button class="btn btn-danger btn-sm" onclick="deletePrediction()" title="Supprimer de l'historique">🗑️</button>
+            </div>
+          </div>
+
+          <div style="margin-top: 16px;">
+            ${d.outcomes.map(o => `
+              <div class="outcome-row ${o.isWinner ? 'winner' : ''}" style="--outcome-color: ${outcomeColor(o.color)}">
+                <div class="outcome-bar" style="width: ${Math.round((o.users / maxUsers) * 100)}%"></div>
+                <span class="outcome-dot"></span>
+                <span class="outcome-title">${o.isWinner ? '🏆 ' : ''}${escapeHtml(o.title)}</span>
+                <span class="outcome-meta">
+                  ${plural(o.users, 'votant')} – ${formatNumber(o.channelPoints)} pts – ${formatNumber(o.knownParticipants)} connus
+                </span>
+                ${!o.isWinner && p.status !== 'active'
+                  ? `<button class="btn btn-secondary btn-sm" style="position: relative;" data-set-winner="${escapeHtml(o.id)}">Définir gagnante</button>`
+                  : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="detail-grid">
+          <div>
+            <div class="card mb-4" style="padding: 20px;">
+              <div class="panel-title">Tirage</div>
+              <div class="stage-box mb-4" id="stage-slot"></div>
+
+              <div class="controls-grid">
+                <div>
+                  <label class="form-label">Gagnants</label>
+                  <div class="stepper">
+                    <button type="button" data-step="-1" aria-label="Un gagnant de moins">−</button>
+                    <input class="form-input" id="winners-target" type="number" min="1" max="100" value="${p.winnersTarget}">
+                    <button type="button" data-step="1" aria-label="Un gagnant de plus">+</button>
+                  </div>
+                </div>
+                <div>
+                  <label class="form-label">Animation</label>
+                  <select id="draw-mode" data-select>
+                    <option value="auto" data-icon="✨" ${p.drawMode === 'auto' ? 'selected' : ''}>Auto</option>
+                    <option value="wheel" data-icon="🎡" ${p.drawMode === 'wheel' ? 'selected' : ''}>Roue</option>
+                    <option value="slot" data-icon="🎰" ${p.drawMode === 'slot' ? 'selected' : ''}>Machine à sous</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="switch-row" style="margin-top: 6px;">
+                <div>
+                  <div class="switch-label">Parieurs vérifiés uniquement</div>
+                  <div class="switch-hint">Ignore ceux qui se sont seulement déclarés dans le chat</div>
+                </div>
+                <div class="switch ${p.verifiedOnly ? 'on' : ''}" id="switch-verified"></div>
+              </div>
+
+              ${renderDrawWarning(d)}
+
+              <button class="spin-button" id="spin-button" ${blocker ? 'disabled' : ''}>
+                ${blocker || `🎡 Lancer la roue${p.winnersTarget > 1 ? ` – gagnant ${nextOrder}/${p.winnersTarget}` : ''}`}
+              </button>
+
+              <div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap;">
+                <button class="btn btn-secondary btn-sm" style="flex: 1;" id="stage-toggle">
+                  ${d.staged ? '🙈 Masquer de l\'overlay' : '📺 Afficher sur l\'overlay'}
+                </button>
+                <button class="btn btn-secondary btn-sm" id="sound-toggle" title="Son de l'aperçu">${soundOn ? '🔊' : '🔇'}</button>
+              </div>
+            </div>
+
+            <div class="card" style="padding: 20px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                <div class="panel-title" style="margin: 0;">Gagnants (${wonDraws.length}/${p.winnersTarget})</div>
+                ${d.draws.length > 0
+                  ? '<button class="btn btn-secondary btn-sm" onclick="resetDraws()">↺ Réinitialiser</button>'
+                  : ''}
+              </div>
+              ${d.draws.length === 0
+                ? '<p class="text-muted" style="font-size: 0.88rem;">Aucun tirage pour l\'instant.</p>'
+                : d.draws.map(dr => `
+                  <div class="draw-row ${dr.status}">
+                    <span class="draw-order">${dr.status === 'won' ? dr.order : '✕'}</span>
+                    <span class="draw-name">${escapeHtml(dr.name)}</span>
+                    <span class="draw-meta">
+                      ${dr.status === 'won' ? '' : 'absent – '}parmi ${formatNumber(dr.poolSize)}
+                    </span>
+                    ${dr.status === 'won'
+                      ? `<button class="btn btn-secondary btn-sm" data-reroll="${dr.id}" data-name="${escapeHtml(dr.name)}" title="Le gagnant ne répond pas : il sort du tirage">Absent</button>`
+                      : ''}
+                  </div>
+                `).join('')}
+            </div>
+          </div>
+
+          <div class="card" style="padding: 20px;">
+            <div class="panel-title">Parieurs</div>
+            ${renderCoverage(d)}
+
+            <div class="segmented mb-4" id="participant-filter">
+              <button data-filter="winning" class="${participantFilter === 'winning' ? 'active' : ''}">Issue gagnante</button>
+              <button data-filter="all" class="${participantFilter === 'all' ? 'active' : ''}">Tous</button>
+            </div>
+
+            <div class="table-search mb-4">
+              <input class="form-input" id="participant-search" placeholder="Filtrer par pseudo…" value="${escapeHtml(participantQuery)}">
+            </div>
+
+            <div class="participants-list" id="participants-list"></div>
+
+            <form id="manual-form" style="display: flex; gap: 8px; margin-top: 14px;">
+              <input class="form-input" id="manual-name" placeholder="Ajouter un pseudo à la main" autocomplete="off">
+              <button class="btn btn-secondary" type="submit">Ajouter</button>
+            </form>
+          </div>
+        </div>
+      `;
+
+      // ---- Scène de la roue ----
+      const slot = document.getElementById('stage-slot');
+      if (stageElement) {
+        slot.appendChild(stageElement);
+      } else {
+        const root = document.createElement('div');
+        root.id = 'stage-root';
+        slot.appendChild(root);
+        stage = WheelStage.create({
+          root,
+          variant: 'panel',
+          labeledMax: status.limits.labeledMax,
+          sound: soundOn
+        });
+        stagePredictionId = p.id;
+      }
+      if (!stage.isBusy()) stage.applyState(toStageState(d));
+
+      renderParticipants();
+      bindDetailEvents();
+      Select.enhanceAll();
+    }
+
+    /** Rappel de ce que Twitch fournit et de ce qui manque */
+    function renderCoverage(d) {
+      const winning = d.outcomes.find(o => o.isWinner);
+      if (!winning) {
+        return `<div class="coverage">
+          Les parieurs apparaissent au fil de la prédiction. Twitch ne transmet que les plus
+          gros miseurs de chaque issue ; les autres peuvent se déclarer en tapant
+          <code>${escapeHtml(status.chatCommand)} 1</code> dans le chat.
+        </div>`;
+      }
+
+      const missing = Math.max(0, winning.users - winning.knownParticipants);
+      return `<div class="coverage">
+        <strong>${plural(winning.knownParticipants, 'parieur')} connu${winning.knownParticipants > 1 ? 's' : ''}</strong> sur
+        ${plural(winning.users, 'votant')} de l'issue gagnante.
+        ${missing > 0
+          ? `Twitch ne donne que les plus gros miseurs : ${plural(missing, 'personne')} ne
+             ${missing > 1 ? 'sont' : 'est'} connue${missing > 1 ? 's' : ''} que par le chat (<code>${escapeHtml(status.chatCommand)}</code>)
+             ou un ajout manuel.`
+          : 'Tout le monde est connu.'}
+      </div>`;
+    }
+
+    /**
+     * Avertit quand la roue ne contient pas tous les parieurs de l'issue gagnante
+     *
+     * Reste muet dans le cas normal : sur une petite audience, Twitch remonte
+     * tout le monde et il n'y a rien à signaler.
+     *
+     * @param {Object} d - Détail de la prédiction
+     * @returns {string} HTML de l'avertissement, ou '' si la liste est complète
+     */
+    function renderDrawWarning(d) {
+      const winning = d.outcomes.find(o => o.isWinner);
+      if (!winning) return '';
+
+      const missing = Math.max(0, winning.users - winning.knownParticipants);
+      if (missing === 0) return '';
+
+      const advice = status.chatEntries
+        ? `Demande-leur de taper <code>${escapeHtml(status.chatCommand)} ${winning.position + 1}</code> dans le chat, ajoute-les à la main, ou lance quand même.`
+        : 'Ajoute-les à la main, ou lance quand même.';
+
+      return `
+        <div class="draw-warning">
+          <span>⚠️</span>
+          <div>
+            <strong>${plural(missing, 'parieur')} sur ${plural(winning.users, 'votant')}</strong>
+            ${missing > 1 ? 'ne sont pas' : "n'est pas"} dans la roue : Twitch ne transmet
+            que les plus gros miseurs. ${advice}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderParticipants() {
+      const list = document.getElementById('participants-list');
+      if (!list || !detail) return;
+
+      const d = detail;
+      const outcomeById = new Map(d.outcomes.map(o => [o.id, o]));
+      const winningId = d.prediction.winningOutcomeId;
+      const query = participantQuery.trim().toLowerCase();
+
+      const rows = d.participants
+        .filter(p => participantFilter === 'all' || !winningId || p.outcomeId === winningId)
+        .filter(p => !query || p.name.toLowerCase().includes(query) || p.login.includes(query));
+
+      if (rows.length === 0) {
+        list.innerHTML = '<div class="table-empty">Personne ici pour l\'instant.</div>';
+        return;
+      }
+
+      const sourceTags = {
+        chat: '<span class="tag" title="Déclaré dans le chat">💬 chat</span>',
+        manual: '<span class="tag" title="Ajouté à la main">✍️ manuel</span>',
+        simulation: '<span class="tag">🧪</span>'
+      };
+
+      list.innerHTML = rows.slice(0, PARTICIPANTS_SHOWN).map(p => {
+        const outcome = outcomeById.get(p.outcomeId);
+        const canToggle = !p.drawStatus;
+        return `
+          <div class="participant-row ${p.excluded ? 'excluded' : ''}" style="--outcome-color: ${outcomeColor(outcome?.color)}">
+            <span class="participant-dot" title="${escapeHtml(outcome?.title || '')}"></span>
+            <span class="participant-name" title="${escapeHtml(p.login)}">${escapeHtml(p.name)}</span>
+            <span class="participant-tags">
+              ${p.verified ? '<span class="tag verified" title="Vu dans les données Twitch">✔ vérifié</span>' : (sourceTags[p.source] || '')}
+              ${p.drawStatus === 'won' ? '<span class="tag won">👑 gagnant</span>' : ''}
+              ${p.drawStatus === 'rerolled' ? '<span class="tag absent">absent</span>' : ''}
+            </span>
+            <span class="participant-points">${p.pointsUsed ? `${formatNumber(p.pointsUsed)} pts` : ''}</span>
+            ${canToggle
+              ? `<button class="participant-toggle" data-exclude="${p.id}" data-value="${p.excluded ? 0 : 1}"
+                   title="${p.excluded ? 'Remettre dans le tirage' : 'Retirer du tirage'}">${p.excluded ? '↩' : '✕'}</button>`
+              : '<span style="width: 30px;"></span>'}
+          </div>
+        `;
+      }).join('') + (rows.length > PARTICIPANTS_SHOWN
+        ? `<div class="table-empty" style="padding: 14px;">… et ${plural(rows.length - PARTICIPANTS_SHOWN, 'autre')} : affine la recherche.</div>`
+        : '');
+
+      list.querySelectorAll('[data-exclude]').forEach(btn => {
+        btn.addEventListener('click', () => setExcluded(parseInt(btn.dataset.exclude), btn.dataset.value === '1'));
+      });
+    }
+
+    function bindDetailEvents() {
+      document.getElementById('back-to-list').addEventListener('click', () => UrlState.set({ prediction: null }));
+      document.getElementById('spin-button').addEventListener('click', spinWheel);
+      document.getElementById('stage-toggle').addEventListener('click', () => setStaged(detail.prediction.id, !detail.staged));
+
+      document.getElementById('sound-toggle').addEventListener('click', (event) => {
+        const enabled = !readSoundPreference();
+        writeSoundPreference(enabled);
+        stage?.setSound(enabled);
+        event.currentTarget.textContent = enabled ? '🔊' : '🔇';
+      });
+
+      document.querySelectorAll('[data-set-winner]').forEach(btn => {
+        btn.addEventListener('click', () => updateSettings({ winningOutcomeId: btn.dataset.setWinner }));
+      });
+
+      const target = document.getElementById('winners-target');
+      target.addEventListener('change', () => updateSettings({ winnersTarget: parseInt(target.value) }));
+      document.querySelectorAll('[data-step]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const next = Math.min(100, Math.max(1, (parseInt(target.value) || 1) + parseInt(btn.dataset.step)));
+          if (next === detail.prediction.winnersTarget) return;
+          target.value = next;
+          updateSettings({ winnersTarget: next });
+        });
+      });
+
+      document.getElementById('draw-mode').addEventListener('change', (event) => {
+        updateSettings({ drawMode: event.target.value });
+      });
+
+      document.getElementById('switch-verified').addEventListener('click', () => {
+        updateSettings({ verifiedOnly: !detail.prediction.verifiedOnly });
+      });
+
+      document.querySelectorAll('[data-reroll]').forEach(btn => {
+        btn.addEventListener('click', () => rerollDraw(parseInt(btn.dataset.reroll), btn.dataset.name));
+      });
+
+      document.querySelectorAll('#participant-filter [data-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          participantFilter = btn.dataset.filter;
+          document.querySelectorAll('#participant-filter [data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+          renderParticipants();
+        });
+      });
+
+      document.getElementById('participant-search').addEventListener('input', (event) => {
+        participantQuery = event.target.value;
+        renderParticipants();
+      });
+
+      document.getElementById('manual-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        addManual();
+      });
+    }
+
+    // ============================================
+    // ACTIONS — TIRAGE
+    // ============================================
+
+    async function spinWheel() {
+      if (!detail || stage?.isBusy()) return;
+
+      const button = document.getElementById('spin-button');
+      button.disabled = true;
+      button.textContent = '🎡 La roue tourne…';
+
+      try {
+        const result = await api(`/api/wheel/admin/predictions/${detail.prediction.id}/spin`, { method: 'POST' });
+        detail = result.detail;
+        status.stagedPredictionId = detail.prediction.id;
+        renderStagedZone();
+
+        await stage.spin(result.spin, toStageState(detail));
+        toast(`👑 ${result.spin.winner.name} gagne !`, 'success');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      } finally {
+        refreshPending = false;
+        renderDetail();
+      }
+    }
+
+    async function updateSettings(settings) {
+      try {
+        detail = await api(`/api/wheel/admin/predictions/${detail.prediction.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(settings)
+        });
+        renderDetail();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+        renderDetail();
+      }
+    }
+
+    async function setStaged(predictionId, staged) {
+      try {
+        const result = await api(`/api/wheel/admin/predictions/${predictionId}/stage`, {
+          method: 'POST',
+          body: JSON.stringify({ staged })
+        });
+        status.stagedPredictionId = staged ? predictionId : null;
+        if (detail?.prediction.id === predictionId) {
+          detail = result;
+          renderDetail();
+        } else if (!UrlState.getInt('prediction', 0)) {
+          renderList();
+        }
+        renderStagedZone();
+        toast(staged ? '📺 Affichée sur l\'overlay' : 'Overlay masqué', staged ? 'success' : 'info');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function rerollDraw(drawId, name) {
+      const confirmed = await Dialog.danger(
+        `${escapeHtml(name)} ne répond pas ? Il sort du tirage et tu pourras relancer la roue pour le remplacer.`,
+        'Retirer'
+      );
+      if (!confirmed) return;
+
+      try {
+        detail = await api(`/api/wheel/admin/predictions/${detail.prediction.id}/draws/${drawId}/reroll`, { method: 'POST' });
+        renderDetail();
+        toast(`${name} retiré, tu peux relancer`, 'warning');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function resetDraws() {
+      const confirmed = await Dialog.danger(
+        'Effacer tous les tirages de cette prédiction ? Les gagnants et les absents retournent dans la roue.',
+        'Tout effacer'
+      );
+      if (!confirmed) return;
+
+      try {
+        const result = await api(`/api/wheel/admin/predictions/${detail.prediction.id}/draws`, { method: 'DELETE' });
+        detail = result.detail;
+        renderDetail();
+        toast('↺ Tirages effacés');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function setExcluded(participantId, excluded) {
+      try {
+        detail = await api(`/api/wheel/admin/predictions/${detail.prediction.id}/participants/${participantId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ excluded })
+        });
+        renderDetail();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function addManual() {
+      const input = document.getElementById('manual-name');
+      const name = input.value.trim();
+      if (!name) return;
+
+      try {
+        detail = await api(`/api/wheel/admin/predictions/${detail.prediction.id}/participants`, {
+          method: 'POST',
+          body: JSON.stringify({ name })
+        });
+        renderDetail();
+        toast(`✍️ ${name} ajouté`, 'success');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function deletePrediction() {
+      const confirmed = await Dialog.danger(
+        `Supprimer « ${escapeHtml(detail.prediction.title)} » de l'historique, avec ses parieurs et ses tirages ?`,
+        'Supprimer'
+      );
+      if (!confirmed) return;
+
+      try {
+        const id = detail.prediction.id;
+        await api(`/api/wheel/admin/predictions/${id}`, { method: 'DELETE' });
+        if (status.stagedPredictionId === id) status.stagedPredictionId = null;
+        predictions = predictions.filter(p => p.id !== id);
+        toast('🗑️ Prédiction supprimée');
+        UrlState.set({ prediction: null });
+        renderStagedZone();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    // ============================================
+    // ACTIONS — MODULE
+    // ============================================
+
+    async function toggleEnabled() {
+      if (!status.scopes.ok) {
+        Dialog.warning('Reconnecte ton compte Twitch pour autoriser la lecture des prédictions et du chat.');
+        return;
+      }
+
+      try {
+        const result = await api('/api/wheel/admin/enable', {
+          method: 'POST',
+          body: JSON.stringify({ enabled: !status.enabled })
+        });
+        toast(result.enabled ? '✅ Module activé' : 'Module désactivé', result.enabled ? 'success' : 'info');
+        await loadStatus();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function toggleChatEntries() {
+      try {
+        const result = await api('/api/wheel/admin/settings', {
+          method: 'POST',
+          body: JSON.stringify({ chatEntries: !status.chatEntries })
+        });
+        status.chatEntries = result.chatEntries;
+        renderSettings();
+        toast(result.chatEntries ? '💬 Déclarations dans le chat activées' : 'Déclarations dans le chat désactivées');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function reconnectEventSub() {
+      try {
+        await api('/api/wheel/admin/reconnect', { method: 'POST' });
+        toast('🔄 Abonnements relancés', 'success');
+        // Twitch met un instant à confirmer les subscriptions
+        setTimeout(() => loadStatus().catch(console.error), 1200);
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function importPredictions() {
+      const button = document.getElementById('import-button');
+      button.disabled = true;
+
+      try {
+        const result = await api('/api/wheel/admin/import', { method: 'POST' });
+        toast(result.fetched === 0
+          ? 'Aucune prédiction récente sur ta chaîne'
+          : `📥 ${plural(result.created, 'nouvelle prédiction')}, ${plural(result.updated, 'mise')} à jour`,
+          'success');
+        await loadPredictions();
+        render();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function simulate() {
+      try {
+        const count = parseInt(document.getElementById('sim-count').value) || 24;
+        const created = await api('/api/wheel/admin/simulate', {
+          method: 'POST',
+          body: JSON.stringify({ participants: count })
+        });
+        await loadPredictions();
+        detail = created;
+        UrlState.set({ prediction: created.prediction.id });
+        toast('🧪 Prédiction de test créée', 'success');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    function copyUrl(id) {
+      const input = document.getElementById(id);
+      navigator.clipboard.writeText(input.value)
+        .then(() => toast('📋 Lien copié', 'success'))
+        .catch(() => {
+          input.select();
+          toast('Sélectionne et copie le lien', 'warning');
+        });
+    }
+
+    // ============================================
+    // TEMPS RÉEL
+    // ============================================
+
+    function connectSocket() {
+      if (ws || !status?.twitchLogin) return;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const topic = encodeURIComponent(`wheel-channel:${status.twitchLogin.toLowerCase()}`);
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws?topic=${topic}`);
+
+      ws.onmessage = (raw) => {
+        let message;
+        try {
+          message = JSON.parse(raw.data);
+        } catch (err) {
+          return;
+        }
+
+        if (message.type === 'wheel_prediction_updated') {
+          const openId = UrlState.getInt('prediction', 0);
+          if (!openId || openId === message.data.predictionId) scheduleRefresh();
+          // Une nouvelle prédiction vient peut-être d'arriver : l'historique suit
+          if (openId) loadPredictions().catch(() => {});
+        } else if (message.type === 'wheel_state') {
+          status.stagedPredictionId = message.data.status === 'staged' ? message.data.prediction.id : null;
+          renderStagedZone();
+        }
+        // wheel_spin est ignoré : la roue de ce dashboard tourne à partir de
+        // la réponse de l'API, pas du message diffusé à l'overlay.
+      };
+
+      ws.onclose = () => {
+        ws = null;
+        setTimeout(connectSocket, 3000);
+      };
+    }
+
+    // ============================================
+    // INITIALISATION
+    // ============================================
+
+    ModuleNav.render('#module-nav');
+
+    const listSearch = document.getElementById('list-search');
+    listSearch.value = UrlState.get('q', '');
+    listSearch.addEventListener('input', () => {
+      // replace pour ne pas empiler une entrée de navigation par frappe
+      UrlState.set({ q: listSearch.value, page: null }, { replace: true });
+    });
+
+    const listSort = document.getElementById('list-sort');
+    listSort.value = UrlState.get('sort', 'recent');
+    listSort.addEventListener('change', () => UrlState.set({ sort: listSort.value, page: null }));
+
+    Select.enhanceAll();
+    UrlState.onChange(render);
+
+    // Une roue arrêtée rattrape les rafraîchissements mis en attente
+    setInterval(() => {
+      if (refreshPending && !stage?.isBusy()) {
+        refreshPending = false;
+        scheduleRefresh();
+      }
+    }, 1000);
+
+    loadUser();
+    Promise.all([loadStatus(), loadPredictions()])
+      .then(() => {
+        renderStagedZone();
+        render();
+      })
+      .catch(err => {
+        console.error(err);
+        toast(`❌ ${err.message}`, 'error');
+      });
+  </script>
+</body>
+</html>

@@ -12,6 +12,7 @@ Ce guide t'explique comment configurer l'API Twitch pour utiliser Twitch Simple 
 4. [Configurer EventSub (production)](#4-configurer-eventsub-production)
 5. [Créer la récompense de points de chaîne](#5-créer-la-récompense-de-points-de-chaîne)
 6. [Module Number Picker (prédictions + chat)](#6-module-number-picker-prédictions--chat)
+7. [Module Prediction Wheel (tirage parmi les parieurs)](#7-module-prediction-wheel-tirage-parmi-les-parieurs)
 
 ---
 
@@ -24,8 +25,8 @@ L'application demande ces autorisations lors de la connexion Twitch :
 | `channel:read:redemptions` | Bingo | Détecter l'utilisation d'une récompense |
 | `channel:manage:redemptions` | Bingo | Répondre à une récompense (fallback whisper) |
 | `user:manage:whispers` | Bingo | Envoyer le lien de claim en message privé |
-| `channel:read:predictions` | Picker | Détecter le début/verrouillage/fin d'une prédiction |
-| `user:read:chat` | Picker | Lire les messages du chat pour y trouver les numéros |
+| `channel:read:predictions` | Picker, Wheel | Suivre les prédictions et récupérer leurs parieurs |
+| `user:read:chat` | Picker, Wheel | Lire les numéros (Picker) et les déclarations `!pari` (Wheel) |
 
 > **Compte connecté avant l'ajout du module Picker ?** Les deux derniers scopes
 > manquent à ton token. Le dashboard `/picker` affiche une bannière avec un
@@ -332,6 +333,93 @@ Si tu préfères garder la main, désactive **Démarrage auto** et utilise le bo
 
 ---
 
+## 7. Module Prediction Wheel (tirage parmi les parieurs)
+
+Le module archive chaque prédiction avec ses issues et ses parieurs. Une fois la
+prédiction terminée, tu tires un ou plusieurs gagnants parmi ceux qui ont misé
+sur l'issue gagnante : une roue s'anime sur le dashboard et sur l'overlay OBS.
+
+### Activer le module
+
+1. Va sur **`/dashboard/wheel`**
+2. Active l'interrupteur **Prediction Wheel** dans le panneau de droite
+3. La pastille **EventSub** passe au vert. Les abonnements sont partagés avec
+   le Number Picker : activer les deux ne crée pas de doublon.
+
+### D'où viennent les parieurs ?
+
+Twitch **ne donne pas la liste complète** des votants d'une prédiction : seulement
+les plus gros miseurs de chaque issue. Le module combine trois sources :
+
+| Source | Fiabilité | Comment |
+|--------|-----------|---------|
+| Données Twitch | ✔ vérifié | Plus gros miseurs, relevés à chaque mise à jour de la prédiction |
+| Chat | déclaratif | Le viewer tape `!pari 1` (ou `!pari <titre de l'issue>`) pendant la prédiction |
+| Ajout manuel | déclaratif | Le streamer ajoute un pseudo depuis le dashboard |
+
+Si Twitch contredit une déclaration de chat, c'est Twitch qui l'emporte. Entre
+deux déclarations d'un même viewer, la première compte. L'interrupteur
+**Parieurs vérifiés uniquement** exclut du tirage tout ce qui n'est pas confirmé
+par Twitch.
+
+La commande se change avec `WHEEL_CHAT_COMMAND` dans le `.env` (défaut : `!pari`).
+
+### Les abonnements EventSub utilisés
+
+| Type | Rôle |
+|------|------|
+| `channel.prediction.begin` | Archive la prédiction et ses issues |
+| `channel.prediction.progress` | Relève les plus gros miseurs au fil de l'eau |
+| `channel.prediction.lock` | Ferme les déclarations dans le chat |
+| `channel.prediction.end` | Fixe l'issue gagnante (ou l'annulation) |
+| `channel.chat.message` | Lit les déclarations `!pari` |
+
+### Lancer un tirage
+
+1. Ajoute l'overlay dans OBS : **Browser Source** →
+   `https://ton-domaine.com/wheel/overlay/ton_pseudo`
+   (fond transparent, 1920×1080 recommandé). Il reste invisible tant qu'aucun
+   tirage n'est affiché.
+2. Ouvre une prédiction terminée dans l'historique du dashboard
+3. Règle le **nombre de gagnants**, puis clique **Lancer la roue** : un tour de
+   roue par gagnant, le gagnant sort de la roue avant le tour suivant
+4. Un gagnant ne répond pas ? Bouton **Absent** : il sort du tirage et tu peux
+   relancer pour le remplacer
+
+Le tirage est fait par le serveur (`crypto.randomInt`) : le dashboard et
+l'overlay ne font qu'animer le même résultat.
+
+### Roue ou machine à sous ?
+
+| Parieurs tirables | Animation (mode Auto) |
+|-------------------|-----------------------|
+| jusqu'à 24 | Roue, pseudos écrits sur les parts |
+| 25 à 120 | Roue à parts fines, pseudo affiché sous le pointeur |
+| au-delà | Machine à sous : une bande de pseudos qui ralentit sur le gagnant |
+
+Le mode peut être forcé par prédiction (la roue reste plafonnée à 360 parts).
+Les seuils se règlent avec `WHEEL_LABELED_MAX` et `WHEEL_MAX_SEGMENTS`.
+
+### Paramètres d'URL de l'overlay
+
+| Paramètre | Effet |
+|-----------|-------|
+| `?preview` | Affiche un fond visible (pour tester hors OBS) |
+| `?mute` | Coupe les cliquetis et la fanfare |
+
+### Rattraper des prédictions manquées
+
+Le bouton **📥 Importer depuis Twitch** récupère les 25 dernières prédictions de
+la chaîne, y compris celles faites quand le module était éteint. Pour celles-ci,
+seuls les plus gros miseurs sont connus.
+
+### Tester sans stream
+
+Le panneau **🧪 Simulation** crée une prédiction terminée avec de faux parieurs
+(6, 24, 80 ou 400) : de quoi voir chaque animation sans lancer de prédiction.
+
+---
+
 ## 🔧 Dépannage
 
 ### Le module Picker ne réagit pas au chat
@@ -399,4 +487,11 @@ twitch event trigger channel.channel_points_custom_reward_redemption.add \
 - [ ] Overlay ajouté dans OBS (`/picker/overlay/ton_pseudo`)
 - [ ] Rafale de simulation testée depuis le dashboard
 - [ ] Prédiction de test lancée sur la chaîne
+
+### Module Prediction Wheel
+
+- [ ] Module activé sur `/dashboard/wheel` (pastille EventSub verte)
+- [ ] Overlay ajouté dans OBS (`/wheel/overlay/ton_pseudo`)
+- [ ] Tirage testé sur une prédiction de simulation
+- [ ] Vraie prédiction archivée avec ses parieurs
 

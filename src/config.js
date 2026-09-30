@@ -25,6 +25,12 @@ export const config = {
    */
   pickerScopes: ['channel:read:predictions', 'user:read:chat'],
 
+  /**
+   * Scopes du module Prediction Wheel : les mêmes que le picker (prédictions
+   * pour l'historique et les parieurs, chat pour les déclarations `!pari`).
+   */
+  wheelScopes: ['channel:read:predictions', 'user:read:chat'],
+
   jwt: {
     secret: process.env.JWT_SECRET || 'dev-secret-change-in-production',
     expiresIn: '24h'
@@ -41,6 +47,22 @@ export const config = {
     defaultMaxNumber: parseInt(process.env.PICKER_MAX_NUMBER || '100'),
     // Nombre de numéros gardés dans le flux "récents" envoyé aux overlays
     recentFeedSize: parseInt(process.env.PICKER_RECENT_FEED_SIZE || '30')
+  },
+
+  wheel: {
+    // Commande de chat par laquelle un viewer déclare son pari (« !pari 2 »)
+    chatCommand: (process.env.WHEEL_CHAT_COMMAND || '!pari').toLowerCase(),
+    // Au-delà, les pseudos ne tiennent plus sur les parts de la roue
+    labeledMax: parseInt(process.env.WHEEL_LABELED_MAX || '24'),
+    // Au-delà, la roue devient illisible : on passe à la machine à sous
+    wheelMax: parseInt(process.env.WHEEL_MAX_SEGMENTS || '120'),
+    // Plafond absolu si le streamer force la roue (1 part par degré)
+    forcedWheelMax: 360,
+    // Durées d'animation, identiques pour le dashboard et l'overlay
+    wheelSpinMs: 9000,
+    slotSpinMs: 7500,
+    // Temps pendant lequel le gagnant reste affiché avant de pouvoir relancer
+    revealHoldMs: 3500
   }
 };
 

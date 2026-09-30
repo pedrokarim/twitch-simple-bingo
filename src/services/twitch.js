@@ -404,6 +404,42 @@ export async function deleteEventSubSubscription(accessToken, subscriptionId) {
 }
 
 /**
+ * Récupère les dernières prédictions d'une chaîne
+ *
+ * Sert au module Prediction Wheel pour rattraper les prédictions faites
+ * avant l'activation du module ou pendant une coupure du serveur. Chaque issue
+ * ne liste que ses plus gros parieurs (top_predictors), pas tous les votants.
+ *
+ * @param {string} accessToken - Token d'accès OAuth (scope channel:read:predictions)
+ * @param {string} broadcasterId - ID Twitch du broadcaster
+ * @param {number} [first=25] - Nombre de prédictions (25 au maximum)
+ * @returns {Promise<Object[]>} Prédictions, la plus récente d'abord
+ *
+ * @see https://dev.twitch.tv/docs/api/reference/#get-predictions
+ */
+export async function getPredictions(accessToken, broadcasterId, first = 25) {
+  const params = new URLSearchParams({
+    broadcaster_id: broadcasterId,
+    first: String(Math.min(25, Math.max(1, first)))
+  });
+
+  const response = await fetch(`${TWITCH_API_URL}/predictions?${params}`, {
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+      'Client-Id': config.twitch.clientId
+    }
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || `Échec de récupération des prédictions (${response.status})`);
+  }
+
+  const data = await response.json();
+  return data.data || [];
+}
+
+/**
  * Envoie un whisper (message privé) à un utilisateur
  * 
  * Note: L'utilisateur doit suivre le broadcaster OU avoir un whisper récent avec lui.
@@ -543,9 +579,69 @@ export function upsertStreamer(twitchUser, tokens) {
  * @returns {{ok: boolean, missing: string[]}}
  */
 export function checkPickerScopes(streamer) {
+  return checkScopes(streamer, config.pickerScopes);
+}
+
+/**
+ * Indique si le streamer a accordé les scopes nécessaires au module wheel
+ *
+ * @param {Streamer} streamer
+ * @returns {{ok: boolean, missing: string[]}}
+ */
+export function checkWheelScopes(streamer) {
+  return checkScopes(streamer, config.wheelScopes);
+}
+
+/**
+ * Compare les scopes accordés lors du dernier OAuth à une liste requise
+ *
+ * @param {Streamer} streamer
+ * @param {string[]} required
+ * @returns {{ok: boolean, missing: string[]}}
+ */
+function checkScopes(streamer, required) {
   const granted = (streamer?.granted_scopes || '').split(' ').filter(Boolean);
-  const missing = config.pickerScopes.filter(scope => !granted.includes(scope));
+  const missing = required.filter(scope => !granted.includes(scope));
   return { ok: missing.length === 0, missing };
+}
+
+/**
+ * Active ou désactive le module Prediction Wheel pour un streamer
+ *
+ * @param {number} streamerId - ID interne du streamer
+ * @param {boolean} enabled
+ * @returns {void}
+ */
+export function setWheelEnabled(streamerId, enabled) {
+  db.prepare(`
+    UPDATE streamers SET wheel_enabled = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(enabled ? 1 : 0, streamerId);
+}
+
+/**
+ * Autorise ou non les déclarations de pari dans le chat (« !pari 2 »)
+ *
+ * @param {number} streamerId - ID interne du streamer
+ * @param {boolean} enabled
+ * @returns {void}
+ */
+export function setWheelChatEntries(streamerId, enabled) {
+  db.prepare(`
+    UPDATE streamers SET wheel_chat_entries = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(enabled ? 1 : 0, streamerId);
+}
+
+/**
+ * Choisit la prédiction affichée sur l'overlay de la roue
+ *
+ * @param {number} streamerId - ID interne du streamer
+ * @param {number|null} predictionRowId - null pour vider l'overlay
+ * @returns {void}
+ */
+export function setWheelStagedPrediction(streamerId, predictionRowId) {
+  db.prepare(`
+    UPDATE streamers SET wheel_staged_prediction = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(predictionRowId ?? null, streamerId);
 }
 
 /**

@@ -11,6 +11,7 @@ import { sessionMiddleware } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import apiRoutes from './routes/api.js';
 import pickerRoutes from './routes/picker.js';
+import wheelRoutes from './routes/wheel.js';
 import eventsubRoutes from './routes/eventsub.js';
 import * as eventsubService from './services/eventsub-ws.js';
 
@@ -33,6 +34,7 @@ const wss = new WebSocketServer({ server, path: '/ws' });
  *   picker:<sessionId>    — session du module Number Picker
  *   picker-channel:<login> — chaîne d'un streamer, pour être prévenu de
  *                            l'ouverture d'une nouvelle session picker
+ *   wheel-channel:<login> — roue de tirage d'une chaîne (overlay + dashboard)
  *
  * @type {Map<string, Set<import('ws').WebSocket>>}
  */
@@ -134,6 +136,9 @@ app.use('/api', apiRoutes);
 // API du module Number Picker
 app.use('/api/picker', pickerRoutes);
 
+// API du module Prediction Wheel
+app.use('/api/wheel', wheelRoutes);
+
 // EventSub webhooks
 app.use('/eventsub', eventsubRoutes);
 
@@ -154,7 +159,8 @@ app.get('/claim/:token', (req, res) => {
  */
 const DASHBOARD_MODULES = {
   bingo: 'dashboard.html',
-  picker: 'picker-dashboard.html'
+  picker: 'picker-dashboard.html',
+  wheel: 'wheel-dashboard.html'
 };
 
 const DEFAULT_MODULE = 'bingo';
@@ -216,6 +222,13 @@ app.get('/picker/overlay/:twitchLogin', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'picker-overlay.html'));
 });
 
+// ---- Module Prediction Wheel ----
+
+// Overlay transparent pour OBS : la roue n'apparaît que pendant un tirage
+app.get('/wheel/overlay/:twitchLogin', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'wheel-overlay.html'));
+});
+
 // Page d'accueil
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
@@ -236,6 +249,7 @@ server.listen(config.port, () => {
 ║  • Accueil:    ${(config.baseUrl + '/').padEnd(38)}║
 ║  • Bingo:      ${(config.baseUrl + '/dashboard/bingo').padEnd(38)}║
 ║  • Picker:     ${(config.baseUrl + '/dashboard/picker').padEnd(38)}║
+║  • Wheel:      ${(config.baseUrl + '/dashboard/wheel').padEnd(38)}║
 ║  • Grille:     ${(config.baseUrl + '/event/:id').padEnd(38)}║
 ║                                                       ║
 ║  API:                                                 ║

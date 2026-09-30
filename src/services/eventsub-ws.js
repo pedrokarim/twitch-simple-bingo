@@ -3,6 +3,7 @@ import * as twitchService from './twitch.js';
 import * as eventsService from './events.js';
 import * as claimsService from './claims.js';
 import * as pickerService from './picker.js';
+import * as wheelService from './wheel.js';
 import db from '../database.js';
 
 const EVENTSUB_WS_URL = 'wss://eventsub.wss.twitch.tv/ws';
@@ -50,17 +51,44 @@ const streamerConnections = new Map();
 const subscriptionStatus = new Map();
 
 /**
- * Types EventSub nécessaires au module Number Picker
+ * Types EventSub nécessaires à chaque module activable
  *
  * channel.chat.message est en version 1 et demande le scope user:read:chat ;
- * les prédictions demandent channel:read:predictions.
+ * les prédictions demandent channel:read:predictions. Plusieurs modules
+ * partagent les mêmes types : un abonnement n'est créé qu'une fois.
  */
-const PICKER_SUBSCRIPTIONS = [
-  'channel.prediction.begin',
-  'channel.prediction.lock',
-  'channel.prediction.end',
-  'channel.chat.message'
-];
+const MODULE_SUBSCRIPTIONS = {
+  picker: [
+    'channel.prediction.begin',
+    'channel.prediction.lock',
+    'channel.prediction.end',
+    'channel.chat.message'
+  ],
+  // progress porte les plus gros parieurs au fil de l'eau : on en voit ainsi
+  // davantage que les seuls présents dans l'événement de fin.
+  wheel: [
+    'channel.prediction.begin',
+    'channel.prediction.progress',
+    'channel.prediction.lock',
+    'channel.prediction.end',
+    'channel.chat.message'
+  ]
+};
+
+const ALL_MODULE_TYPES = new Set(Object.values(MODULE_SUBSCRIPTIONS).flat());
+
+/**
+ * Types EventSub dont les modules activés d'un streamer ont besoin
+ *
+ * @param {Object} streamer - Ligne de la table streamers
+ * @returns {Set<string>}
+ */
+function requiredModuleTypes(streamer) {
+  const types = new Set();
+  if (streamer?.picker_enabled) MODULE_SUBSCRIPTIONS.picker.forEach(t => types.add(t));
+  if (streamer?.wheel_enabled) MODULE_SUBSCRIPTIONS.wheel.forEach(t => types.add(t));
+  return types;
+}
 
 /**
  * Indique si un streamer a besoin d'une connexion EventSub
@@ -69,7 +97,7 @@ const PICKER_SUBSCRIPTIONS = [
  * @returns {boolean}
  */
 function needsConnection(streamer) {
-  return !!(streamer?.bingo_reward_id || streamer?.picker_enabled);
+  return !!(streamer?.bingo_reward_id || streamer?.picker_enabled || streamer?.wheel_enabled);
 }
 
 /**
@@ -482,18 +510,17 @@ async function createSubscriptions(streamerId, sessionId) {
     );
   }
 
-  // --- Picker : prédictions + chat ---
-  if (streamer.picker_enabled && !status.sessionLost) {
-    for (const type of PICKER_SUBSCRIPTIONS) {
-      if (status.sessionLost) break;
+  // --- Picker et Wheel : prédictions + chat ---
+  for (const type of requiredModuleTypes(streamer)) {
+    // Session périmée : inutile d'insister, l'appelant va rouvrir une connexion
+    if (status.sessionLost) break;
 
-      // channel.chat.message exige aussi user_id (l'utilisateur qui lit le chat)
-      const condition = type === 'channel.chat.message'
-        ? { broadcaster_user_id: streamer.twitch_id, user_id: streamer.twitch_id }
-        : { broadcaster_user_id: streamer.twitch_id };
+    // channel.chat.message exige aussi user_id (l'utilisateur qui lit le chat)
+    const condition = type === 'channel.chat.message'
+      ? { broadcaster_user_id: streamer.twitch_id, user_id: streamer.twitch_id }
+      : { broadcaster_user_id: streamer.twitch_id };
 
-      await subscribe(type, condition);
-    }
+    await subscribe(type, condition);
   }
 
   subscriptionStatus.set(streamerId, status);
@@ -501,15 +528,16 @@ async function createSubscriptions(streamerId, sessionId) {
 }
 
 /**
- * Supprime chez Twitch les subscriptions du module picker
+ * Supprime chez Twitch les subscriptions dont plus aucun module n'a besoin
  *
- * Appelé quand le streamer désactive le module : sans ça les abonnements
- * restent actifs côté Twitch et continuent de consommer le quota.
+ * Appelé quand le streamer désactive un module : sans ça les abonnements
+ * restent actifs côté Twitch et continuent de consommer le quota. Un type
+ * encore utilisé par un autre module activé (le chat, par exemple) est gardé.
  *
  * @param {number} streamerId
  * @returns {Promise<number>} Nombre de subscriptions supprimées
  */
-export async function removePickerSubscriptions(streamerId) {
+export async function pruneModuleSubscriptions(streamerId) {
   const streamer = twitchService.getStreamerById(streamerId);
   if (!streamer?.access_token) return 0;
 
@@ -521,20 +549,23 @@ export async function removePickerSubscriptions(streamerId) {
     return 0;
   }
 
+  const stillNeeded = requiredModuleTypes(streamer);
+  const isUnused = type => ALL_MODULE_TYPES.has(type) && !stillNeeded.has(type);
+
   let removed = 0;
 
   try {
     const subscriptions = await twitchService.listEventSubSubscriptions(accessToken);
 
     for (const sub of subscriptions) {
-      if (!PICKER_SUBSCRIPTIONS.includes(sub.type)) continue;
+      if (!isUnused(sub.type)) continue;
       if (sub.condition?.broadcaster_user_id !== streamer.twitch_id) continue;
 
       await twitchService.deleteEventSubSubscription(accessToken, sub.id);
       removed++;
     }
 
-    console.log(`[EventSub] ${removed} subscription(s) picker supprimée(s) pour streamer ${streamerId}`);
+    console.log(`[EventSub] ${removed} subscription(s) inutilisée(s) supprimée(s) pour streamer ${streamerId}`);
   } catch (err) {
     console.error(`[EventSub] Erreur nettoyage subscriptions (streamer ${streamerId}):`, err.message);
   }
@@ -542,8 +573,10 @@ export async function removePickerSubscriptions(streamerId) {
   // Le statut affiché ne doit plus mentionner les abonnements retirés
   const status = subscriptionStatus.get(streamerId);
   if (status) {
-    status.ok = status.ok.filter(t => !PICKER_SUBSCRIPTIONS.includes(t));
-    for (const type of PICKER_SUBSCRIPTIONS) delete status.failed[type];
+    status.ok = status.ok.filter(t => !isUnused(t));
+    for (const type of Object.keys(status.failed)) {
+      if (isUnused(type)) delete status.failed[type];
+    }
   }
 
   return removed;
@@ -641,20 +674,31 @@ async function handleNotification(payload, streamerId) {
       await handleRewardRedemption(event, streamerId);
       break;
 
+    // Picker et wheel écoutent les mêmes événements : chacun est isolé pour
+    // qu'une erreur dans l'un n'empêche pas l'autre de réagir.
     case 'channel.prediction.begin':
-      handlePredictionBegin(event, streamerId);
+      runSafely('picker', () => handlePredictionBegin(event, streamerId));
+      runSafely('wheel', () => handleWheelPrediction(event, streamerId, 'active'));
+      break;
+
+    case 'channel.prediction.progress':
+      runSafely('wheel', () => handleWheelPrediction(event, streamerId, 'active'));
       break;
 
     case 'channel.prediction.lock':
-      handlePredictionLock(event, streamerId);
+      runSafely('picker', () => handlePredictionLock(event, streamerId));
+      runSafely('wheel', () => handleWheelPrediction(event, streamerId, 'locked'));
       break;
 
     case 'channel.prediction.end':
-      handlePredictionEnd(event, streamerId);
+      runSafely('picker', () => handlePredictionEnd(event, streamerId));
+      // status vaut « resolved » ou « canceled »
+      runSafely('wheel', () => handleWheelPrediction(event, streamerId, event.status));
       break;
 
     case 'channel.chat.message':
-      handleChatMessage(event, streamerId);
+      runSafely('picker', () => handleChatMessage(event, streamerId));
+      runSafely('wheel', () => handleWheelChatMessage(event, streamerId));
       break;
   }
 }
@@ -812,6 +856,78 @@ function handleChatMessage(event, streamerId) {
 }
 
 // ============================================
+// MODULE PREDICTION WHEEL
+// ============================================
+
+/**
+ * Exécute le handler d'un module en journalisant ses erreurs
+ *
+ * @param {string} moduleName - Pour le log
+ * @param {Function} handler
+ * @returns {void}
+ */
+function runSafely(moduleName, handler) {
+  try {
+    handler();
+  } catch (err) {
+    console.error(`[EventSub] Erreur du module ${moduleName}:`, err);
+  }
+}
+
+/**
+ * Archive l'état d'une prédiction à chaque étape de sa vie
+ *
+ * begin crée la ligne, progress et lock enrichissent la liste des parieurs,
+ * end fixe l'issue gagnante (ou l'annulation).
+ *
+ * @param {Object} event - Payload channel.prediction.*
+ * @param {number} streamerId
+ * @param {'active'|'locked'|'resolved'|'canceled'} status
+ */
+function handleWheelPrediction(event, streamerId, status) {
+  const streamer = twitchService.getStreamerById(streamerId);
+  if (!streamer?.wheel_enabled) return;
+
+  const { prediction, created } = wheelService.upsertPrediction(streamerId, event, { status });
+
+  if (created) {
+    console.log(`[Wheel] Prédiction "${prediction.title}" archivée (streamer ${streamerId})`);
+  }
+
+  wheelService.broadcastToChannel(streamer, {
+    type: 'wheel_prediction_updated',
+    data: { predictionId: prediction.id, status: prediction.status }
+  });
+
+  // La prédiction affichée à l'écran vient de changer : l'overlay suit
+  if (streamer.wheel_staged_prediction === prediction.id) {
+    wheelService.broadcastToChannel(streamer, {
+      type: 'wheel_state',
+      data: wheelService.getPublicState(streamer)
+    });
+  }
+}
+
+/**
+ * Un viewer déclare son pari dans le chat (« !pari 2 »)
+ *
+ * @param {Object} event - Payload channel.chat.message
+ * @param {number} streamerId
+ */
+function handleWheelChatMessage(event, streamerId) {
+  const streamer = twitchService.getStreamerById(streamerId);
+  if (!streamer?.wheel_enabled || !streamer.wheel_chat_entries) return;
+
+  const entry = wheelService.recordChatEntry(streamerId, event);
+  if (!entry) return;
+
+  wheelService.broadcastToChannel(streamer, {
+    type: 'wheel_prediction_updated',
+    data: { predictionId: entry.prediction.id, status: entry.prediction.status }
+  });
+}
+
+// ============================================
 // MODULE BINGO (récompenses de points de chaîne)
 // ============================================
 
@@ -906,10 +1022,10 @@ async function handleRewardRedemption(event, streamerId) {
  */
 export function startAllConnections() {
   const streamers = db.prepare(`
-    SELECT id, bingo_reward_id, picker_enabled
+    SELECT id
     FROM streamers
     WHERE access_token IS NOT NULL
-      AND (bingo_reward_id IS NOT NULL OR picker_enabled = 1)
+      AND (bingo_reward_id IS NOT NULL OR picker_enabled = 1 OR wheel_enabled = 1)
   `).all();
 
   console.log(`[EventSub] Démarrage des connexions pour ${streamers.length} streamer(s)...`);
