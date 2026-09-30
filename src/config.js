@@ -14,7 +14,9 @@ export const config = {
       'user:manage:whispers',
       // Module Number Picker : déclenchement par prédiction + lecture du chat
       'channel:read:predictions',
-      'user:read:chat'
+      'user:read:chat',
+      // Annonce du gagnant dans le chat (module Number Picker)
+      'user:write:chat'
     ]
   },
 
@@ -24,6 +26,14 @@ export const config = {
    * scopes : le dashboard leur propose de se reconnecter.
    */
   pickerScopes: ['channel:read:predictions', 'user:read:chat'],
+
+  /**
+   * Scope nécessaire pour écrire dans le chat.
+   *
+   * Ajouté après coup : sans lui les modules fonctionnent, seule l'annonce
+   * du gagnant est indisponible et le dashboard propose une reconnexion.
+   */
+  chatWriteScopes: ['user:write:chat'],
 
   /**
    * Scopes du module Prediction Wheel : les mêmes que le picker (prédictions

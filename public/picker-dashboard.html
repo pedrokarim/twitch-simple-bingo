@@ -326,6 +326,13 @@
               </div>
               <div class="switch" id="switch-autostart" onclick="toggleAutoStart()"></div>
             </div>
+            <div class="switch-row">
+              <div>
+                <div class="switch-label">Annoncer le gagnant</div>
+                <div class="switch-hint" id="announce-hint">Un message dans le chat dès que tu désignes le gagnant</div>
+              </div>
+              <div class="switch" id="switch-announce" onclick="toggleAnnounceWinner()"></div>
+            </div>
             <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
               <div class="status-dot" id="eventsub-dot">EventSub : …</div>
               <button class="btn btn-secondary btn-sm" onclick="reconnectEventSub()">🔄 Relancer EventSub</button>
@@ -621,6 +628,23 @@
         `);
       }
 
+      if (status.scopes.ok && status.announceWinner && !status.chatWriteScopes?.ok) {
+        alerts.push(`
+          <div class="alert warning">
+            <span class="alert-icon">💬</span>
+            <div style="flex: 1;">
+              <div class="alert-title">L'annonce du gagnant est en attente d'autorisation</div>
+              <div class="alert-body">
+                Ton compte a été connecté avant cette fonction : il manque l'autorisation
+                d'écrire dans ton chat. Une reconnexion suffit, tes sessions sont conservées.
+              </div>
+              <a href="/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}"
+                 class="btn btn-primary btn-sm mt-4">Reconnecter mon compte</a>
+            </div>
+          </div>
+        `);
+      }
+
       const failed = Object.entries(status.eventsub.failed || {});
       if (status.enabled && failed.length > 0) {
         alerts.push(`
@@ -648,6 +672,14 @@
       enabledSwitch.classList.toggle('on', status.enabled);
       enabledSwitch.classList.toggle('disabled', !status.scopes.ok);
       autoSwitch.classList.toggle('on', status.autoStart);
+
+      const announceSwitch = document.getElementById('switch-announce');
+      const canWrite = status.chatWriteScopes?.ok;
+      announceSwitch.classList.toggle('on', status.announceWinner);
+      announceSwitch.classList.toggle('disabled', !canWrite);
+      document.getElementById('announce-hint').textContent = canWrite
+        ? 'Un message dans le chat dès que tu désignes le gagnant'
+        : 'Reconnecte ton compte Twitch pour autoriser l\'envoi de messages';
 
       const dot = document.getElementById('eventsub-dot');
       if (!status.enabled) {
@@ -1139,6 +1171,25 @@
         });
         toast(result.enabled ? '✅ Module activé' : 'Module désactivé', result.enabled ? 'success' : 'info');
         await loadStatus();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function toggleAnnounceWinner() {
+      if (!status.chatWriteScopes?.ok) {
+        Dialog.warning('Reconnecte ton compte Twitch pour autoriser l\'envoi de messages dans le chat.');
+        return;
+      }
+
+      try {
+        const result = await api('/api/picker/admin/announce-winner', {
+          method: 'POST',
+          body: JSON.stringify({ enabled: !status.announceWinner })
+        });
+        status.announceWinner = result.announceWinner;
+        renderSwitches();
+        toast(result.announceWinner ? '💬 Annonce du gagnant activée' : 'Annonce du gagnant désactivée');
       } catch (err) {
         toast(`❌ ${err.message}`, 'error');
       }

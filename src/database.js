@@ -347,6 +347,12 @@ try {
   console.log('✓ Migration: colonne winner_declared_at ajoutée');
 } catch (e) { }
 
+// Annonce du gagnant dans le chat : activée par défaut
+try {
+  db.exec(`ALTER TABLE streamers ADD COLUMN picker_announce_winner INTEGER NOT NULL DEFAULT 1`);
+  console.log('✓ Migration: colonne picker_announce_winner ajoutée');
+} catch (e) { }
+
 // --- Module Prediction Wheel ---
 
 try {

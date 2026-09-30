@@ -50,6 +50,44 @@ function broadcastState(req, sessionId, type) {
   });
 }
 
+/**
+ * Annonce le gagnant dans le chat de la chaîne
+ *
+ * Le streamer parle en son propre nom. L'envoi est « au mieux » : si Twitch
+ * refuse (scope manquant, message bloqué), le tirage reste valide et seule
+ * une ligne de log est écrite.
+ *
+ * @param {Object} streamer - Ligne de la table streamers
+ * @param {Object} state - État de la session (pickerService.getSessionState)
+ * @returns {Promise<void>}
+ */
+async function announceWinner(streamer, state) {
+  const winner = state?.winner;
+  if (!winner || !streamer.picker_announce_winner) return;
+
+  if (!twitchService.checkChatWriteScopes(streamer).ok) {
+    console.warn(`[Picker] Annonce impossible pour streamer ${streamer.id} : scope user:write:chat manquant`);
+    return;
+  }
+
+  // Le login mentionne l'utilisateur de façon fiable, même si son nom
+  // d'affichage contient des majuscules ou des caractères non latins.
+  const login = state.numbers.find(n => n.number === winner.number)?.login || winner.user;
+
+  try {
+    const accessToken = await twitchService.getValidAccessToken(streamer);
+    await twitchService.sendChatMessage(
+      accessToken,
+      streamer.twitch_id,
+      streamer.twitch_id,
+      `👑 Le numéro ${winner.number} remporte le tirage ! Bravo @${login} 🎉`
+    );
+    console.log(`[Picker] Gagnant annoncé dans le chat : #${winner.number} (${login})`);
+  } catch (err) {
+    console.error(`[Picker] Annonce du gagnant impossible (streamer ${streamer.id}):`, err.message);
+  }
+}
+
 // ============================================
 // ROUTES PUBLIQUES
 // ============================================
@@ -118,6 +156,8 @@ router.get('/admin/status', requireAuth, (req, res) => {
     res.json({
       enabled: !!streamer.picker_enabled,
       autoStart: !!streamer.picker_auto_start,
+      announceWinner: !!streamer.picker_announce_winner,
+      chatWriteScopes: twitchService.checkChatWriteScopes(streamer),
       scopes,
       eventsub: eventsubService.getSubscriptionStatus(streamer.id),
       twitchLogin: streamer.twitch_login,
@@ -177,6 +217,23 @@ router.post('/admin/auto-start', requireAuth, (req, res) => {
     const autoStart = req.body.autoStart !== false;
     twitchService.setPickerAutoStart(req.streamer.id, autoStart);
     res.json({ success: true, autoStart });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Active ou désactive l'annonce du gagnant dans le chat
+ */
+router.post('/admin/announce-winner', requireAuth, (req, res) => {
+  try {
+    const enabled = req.body.enabled !== false;
+    twitchService.setPickerAnnounceWinner(req.streamer.id, enabled);
+    res.json({
+      success: true,
+      announceWinner: enabled,
+      chatWriteScopes: twitchService.checkChatWriteScopes(req.streamer)
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -309,11 +366,19 @@ router.post('/admin/sessions/:sessionId/end', requireAuth, (req, res) => {
 
   try {
     const winningNumber = req.body?.winningNumber;
+    const previousWinner = session.winning_number;
+
     pickerService.endSession(session.id, {
       winningNumber: winningNumber == null || winningNumber === '' ? null : parseInt(winningNumber)
     });
     broadcastState(req, session.id, 'picker_ended');
-    res.json(pickerService.getSessionState(session.id));
+
+    const state = pickerService.getSessionState(session.id);
+    if (state.winner && state.winner.number !== previousWinner) {
+      announceWinner(req.streamer, state);
+    }
+
+    res.json(state);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -329,6 +394,8 @@ router.post('/admin/sessions/:sessionId/winner', requireAuth, (req, res) => {
   if (!session) return;
 
   try {
+    const previousWinner = session.winning_number;
+
     if (req.body?.random) {
       pickerService.drawRandomWinner(session.id);
     } else {
@@ -340,7 +407,13 @@ router.post('/admin/sessions/:sessionId/winner', requireAuth, (req, res) => {
     }
 
     broadcastState(req, session.id, 'picker_winner_declared');
-    res.json(pickerService.getSessionState(session.id));
+
+    const state = pickerService.getSessionState(session.id);
+    if (state.winner && state.winner.number !== previousWinner) {
+      announceWinner(req.streamer, state);
+    }
+
+    res.json(state);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

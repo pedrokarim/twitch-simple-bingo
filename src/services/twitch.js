@@ -440,6 +440,49 @@ export async function getPredictions(accessToken, broadcasterId, first = 25) {
 }
 
 /**
+ * Envoie un message dans le chat d'une chaîne
+ *
+ * Le streamer parle en son propre nom : l'expéditeur est le broadcaster
+ * lui-même, ce qui évite de faire passer un compte de bot.
+ *
+ * @param {string} accessToken - Token d'accès OAuth (scope user:write:chat)
+ * @param {string} broadcasterId - ID Twitch de la chaîne
+ * @param {string} senderId - ID Twitch de l'expéditeur
+ * @param {string} message - Message (500 caractères au maximum)
+ * @returns {Promise<void>}
+ * @throws {Error} Si Twitch refuse l'envoi (scope manquant, message rejeté…)
+ *
+ * @see https://dev.twitch.tv/docs/api/reference/#send-chat-message
+ */
+export async function sendChatMessage(accessToken, broadcasterId, senderId, message) {
+  const response = await fetch(`${TWITCH_API_URL}/chat/messages`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+      'Client-Id': config.twitch.clientId,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      broadcaster_id: broadcasterId,
+      sender_id: senderId,
+      message: message.slice(0, 500)
+    })
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || `Échec d'envoi du message (${response.status})`);
+  }
+
+  // Twitch répond 200 même quand il bloque le message (AutoMod, doublon…)
+  const data = await response.json().catch(() => ({}));
+  const sent = data.data?.[0];
+  if (sent && sent.is_sent === false) {
+    throw new Error(sent.drop_reason?.message || 'Message refusé par Twitch');
+  }
+}
+
+/**
  * Envoie un whisper (message privé) à un utilisateur
  * 
  * Note: L'utilisateur doit suivre le broadcaster OU avoir un whisper récent avec lui.
@@ -583,6 +626,16 @@ export function checkPickerScopes(streamer) {
 }
 
 /**
+ * Indique si le streamer peut écrire dans le chat
+ *
+ * @param {Streamer} streamer
+ * @returns {{ok: boolean, missing: string[]}}
+ */
+export function checkChatWriteScopes(streamer) {
+  return checkScopes(streamer, config.chatWriteScopes);
+}
+
+/**
  * Indique si le streamer a accordé les scopes nécessaires au module wheel
  *
  * @param {Streamer} streamer
@@ -654,6 +707,19 @@ export function setWheelStagedPrediction(streamerId, predictionRowId) {
 export function setPickerEnabled(streamerId, enabled) {
   db.prepare(`
     UPDATE streamers SET picker_enabled = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(enabled ? 1 : 0, streamerId);
+}
+
+/**
+ * Active ou désactive l'annonce du gagnant dans le chat
+ *
+ * @param {number} streamerId - ID interne du streamer
+ * @param {boolean} enabled
+ * @returns {void}
+ */
+export function setPickerAnnounceWinner(streamerId, enabled) {
+  db.prepare(`
+    UPDATE streamers SET picker_announce_winner = ?, updated_at = unixepoch() WHERE id = ?
   `).run(enabled ? 1 : 0, streamerId);
 }
 

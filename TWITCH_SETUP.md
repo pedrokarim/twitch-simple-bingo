@@ -27,6 +27,7 @@ L'application demande ces autorisations lors de la connexion Twitch :
 | `user:manage:whispers` | Bingo | Envoyer le lien de claim en message privé |
 | `channel:read:predictions` | Picker, Wheel | Suivre les prédictions et récupérer leurs parieurs |
 | `user:read:chat` | Picker, Wheel | Lire les numéros (Picker) et les déclarations `!pari` (Wheel) |
+| `user:write:chat` | Picker | Annoncer le gagnant dans le chat |
 
 > **Compte connecté avant l'ajout du module Picker ?** Les deux derniers scopes
 > manquent à ton token. Le dashboard `/picker` affiche une bannière avec un
@@ -326,6 +327,28 @@ Le panneau **🧪 Simulation** du dashboard `/picker` envoie de faux messages de
 chat. Le bouton **🎲 ×10** balance une rafale de 10 numéros aléatoires, ce qui
 permet de voir les animations et les doublons sans lancer de stream.
 
+### Annoncer le gagnant dans le chat
+
+Activé par défaut. Dès que tu désignes le gagnant (bouton « Au hasard » ou choix
+manuel, puis clôture de la session), le bot écrit dans ton chat, en ton nom :
+
+> 👑 Le numéro 42 remporte le tirage ! Bravo @croissantgaming 🎉
+
+Le viewer est mentionné par son login, ce qui le notifie même si son nom
+d'affichage contient des majuscules ou des caractères non latins.
+
+Quelques garde-fous :
+
+- redésigner le même gagnant n'envoie pas deux fois le message ;
+- si Twitch refuse le message (AutoMod, doublon, autorisation manquante), le
+  tirage reste valide : seul le message est perdu ;
+- l'interrupteur **Annoncer le gagnant** du dashboard coupe la fonction.
+
+> **Compte connecté avant cette fonction ?** Il manque l'autorisation
+> `user:write:chat` à ton token. Le dashboard affiche une bannière avec un
+> bouton de reconnexion ; l'interrupteur reste grisé en attendant. Tes sessions
+> et ton historique sont conservés.
+
 ### Sans prédiction
 
 Si tu préfères garder la main, désactive **Démarrage auto** et utilise le bouton
@@ -485,6 +508,7 @@ twitch event trigger channel.channel_points_custom_reward_redemption.add \
 - [ ] Compte reconnecté avec les scopes `channel:read:predictions` et `user:read:chat`
 - [ ] Module activé sur `/picker` (pastille EventSub verte)
 - [ ] Overlay ajouté dans OBS (`/picker/overlay/ton_pseudo`)
+- [ ] Compte reconnecté avec le scope `user:write:chat` (annonce du gagnant)
 - [ ] Rafale de simulation testée depuis le dashboard
 - [ ] Prédiction de test lancée sur la chaîne
 
