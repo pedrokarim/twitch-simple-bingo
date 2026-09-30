@@ -328,6 +328,13 @@
             </div>
             <div class="switch-row">
               <div>
+                <div class="switch-label">Fermeture auto</div>
+                <div class="switch-hint">Laisse la prédiction verrouiller puis clore sa collecte</div>
+              </div>
+              <div class="switch" id="switch-autoclose" onclick="toggleAutoClose()"></div>
+            </div>
+            <div class="switch-row">
+              <div>
                 <div class="switch-label">Annoncer le gagnant</div>
                 <div class="switch-hint" id="announce-hint">Un message dans le chat dès que tu désignes le gagnant</div>
               </div>
@@ -672,6 +679,8 @@
       enabledSwitch.classList.toggle('on', status.enabled);
       enabledSwitch.classList.toggle('disabled', !status.scopes.ok);
       autoSwitch.classList.toggle('on', status.autoStart);
+
+      document.getElementById('switch-autoclose').classList.toggle('on', status.autoClose);
 
       const announceSwitch = document.getElementById('switch-announce');
       const canWrite = status.chatWriteScopes?.ok;
@@ -1171,6 +1180,22 @@
         });
         toast(result.enabled ? '✅ Module activé' : 'Module désactivé', result.enabled ? 'success' : 'info');
         await loadStatus();
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function toggleAutoClose() {
+      try {
+        const result = await api('/api/picker/admin/auto-close', {
+          method: 'POST',
+          body: JSON.stringify({ autoClose: !status.autoClose })
+        });
+        status.autoClose = result.autoClose;
+        renderSwitches();
+        toast(result.autoClose
+          ? '🔒 La prédiction fermera la collecte'
+          : 'La collecte ne se fermera plus toute seule');
       } catch (err) {
         toast(`❌ ${err.message}`, 'error');
       }

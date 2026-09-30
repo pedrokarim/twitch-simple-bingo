@@ -298,10 +298,32 @@ module bingo. Aucun webhook, aucune URL publique à configurer.
 
 | Type | Rôle |
 |------|------|
-| `channel.prediction.begin` | Ouvre la collecte |
-| `channel.prediction.lock` | Ferme la collecte |
-| `channel.prediction.end` | Termine la session et affiche le récap |
+| `channel.prediction.begin` | Ouvre la collecte, ou rattache celle déjà ouverte |
+| `channel.prediction.lock` | Verrouille la collecte, si la fermeture auto est activée |
+| `channel.prediction.end` | Termine la session, si la fermeture auto est activée |
 | `channel.chat.message` | Récupère les numéros envoyés dans le chat |
+
+### Qui commande la collecte ?
+
+Une prédiction ne touche jamais qu'à **sa** collecte, c'est-à-dire celle qui lui
+est rattachée. Trois cas au démarrage d'une prédiction :
+
+| Situation | Ce qui se passe |
+|---|---|
+| Aucune collecte ouverte | La prédiction en ouvre une (si **Démarrage auto** est activé) |
+| Une collecte ouverte à la main | La prédiction **l'adopte** : elle s'y rattache et lui donne son titre |
+| Une collecte déjà liée à une autre prédiction | Rien, la collecte en cours est laissée tranquille |
+
+L'interrupteur **Fermeture auto** décide de la suite, et il est **désactivé par
+défaut** :
+
+- **désactivé** : la prédiction ne verrouille ni ne clôt rien. Tu gardes la main
+  avec les boutons du dashboard ;
+- **activé** : la collecte se verrouille quand la prédiction se verrouille, et se
+  termine quand la prédiction est résolue.
+
+> Ce réglage existe parce qu'une prédiction verrouillée coupait la collecte
+> ouverte à la main quelques minutes plus tôt, sans que personne l'ait demandé.
 
 ### Utilisation en live
 

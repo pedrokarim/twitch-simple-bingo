@@ -347,6 +347,13 @@ try {
   console.log('✓ Migration: colonne winner_declared_at ajoutée');
 } catch (e) { }
 
+// Fermeture de la collecte par la prédiction : désactivée par défaut, pour
+// qu'une prédiction ne coupe jamais une collecte sans que le streamer l'ait voulu
+try {
+  db.exec(`ALTER TABLE streamers ADD COLUMN picker_auto_close INTEGER NOT NULL DEFAULT 0`);
+  console.log('✓ Migration: colonne picker_auto_close ajoutée');
+} catch (e) { }
+
 // Annonce du gagnant dans le chat : activée par défaut
 try {
   db.exec(`ALTER TABLE streamers ADD COLUMN picker_announce_winner INTEGER NOT NULL DEFAULT 1`);

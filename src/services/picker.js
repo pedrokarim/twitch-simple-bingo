@@ -47,6 +47,7 @@ export const PickerActivityType = {
   SESSION_LOCKED: 'session_locked',
   SESSION_REOPENED: 'session_reopened',
   SESSION_ENDED: 'session_ended',
+  PREDICTION_LINKED: 'prediction_linked',
   NUMBER_RESERVED: 'number_reserved',
   NUMBER_REJECTED: 'number_rejected',
   NUMBER_RELEASED: 'number_released',
@@ -398,6 +399,87 @@ export function updateSessionSettings(sessionId, settings = {}) {
   return getSessionById(sessionId);
 }
 
+/**
+ * Rattache une prédiction à une collecte déjà ouverte
+ *
+ * Le streamer a ouvert sa collecte à la main puis lancé sa prédiction : les
+ * deux vont ensemble, la collecte prend le titre de la prédiction.
+ *
+ * @param {number} sessionId
+ * @param {string} predictionId - ID de la prédiction Twitch
+ * @param {string} [predictionTitle]
+ * @returns {PickerSession}
+ */
+export function attachPrediction(sessionId, predictionId, predictionTitle) {
+  db.prepare(`
+    UPDATE picker_sessions SET prediction_id = ?, prediction_title = ? WHERE id = ?
+  `).run(predictionId, predictionTitle || null, sessionId);
+
+  logPickerActivity(sessionId, PickerActivityType.PREDICTION_LINKED, {
+    details: { predictionTitle: predictionTitle || null }
+  });
+
+  return getSessionById(sessionId);
+}
+
+/**
+ * Décide de ce que provoque le début d'une prédiction
+ *
+ * Trois issues : la prédiction adopte la collecte ouverte à la main, elle en
+ * ouvre une nouvelle, ou elle ne fait rien (collecte déjà liée ailleurs,
+ * démarrage auto coupé).
+ *
+ * @param {Object} streamer - Ligne de la table streamers
+ * @param {Object} event - Payload channel.prediction.begin
+ * @returns {{action: 'created'|'adopted'|'ignored', session: PickerSession|null, reason?: string}}
+ */
+export function handlePredictionStart(streamer, event) {
+  const active = getActiveSession(streamer.id);
+
+  if (active) {
+    if (active.prediction_id === event.id) {
+      return { action: 'ignored', reason: 'already_linked', session: active };
+    }
+    // Collecte déjà liée à une autre prédiction : on n'y touche pas
+    if (active.prediction_id) {
+      return { action: 'ignored', reason: 'other_prediction', session: active };
+    }
+    return { action: 'adopted', session: attachPrediction(active.id, event.id, event.title) };
+  }
+
+  if (!streamer.picker_auto_start) {
+    return { action: 'ignored', reason: 'auto_start_off', session: null };
+  }
+
+  return {
+    action: 'created',
+    session: createSession(streamer.id, {
+      predictionId: event.id,
+      predictionTitle: event.title,
+      name: event.title
+    })
+  };
+}
+
+/**
+ * Collecte qu'une prédiction a le droit de verrouiller ou de clore
+ *
+ * Seule la collecte réellement liée à cette prédiction est concernée : sans
+ * cette règle, une prédiction fermait la collecte ouverte à la main pour tout
+ * autre chose. Et encore faut-il que le streamer ait demandé la fermeture
+ * automatique, coupée par défaut.
+ *
+ * @param {Object} streamer - Ligne de la table streamers
+ * @param {string} predictionId - ID de la prédiction Twitch
+ * @returns {PickerSession|null}
+ */
+export function getSessionToClose(streamer, predictionId) {
+  if (!streamer.picker_auto_close) return null;
+
+  const session = getSessionByPredictionId(streamer.id, predictionId);
+  return session && session.status !== 'ended' ? session : null;
+}
+
 // ============================================
 // RÉSERVATION DES NUMÉROS
 // ============================================
@@ -742,6 +824,11 @@ export function formatPickerActivity(activity) {
       icon = '🔒';
       message = 'Collecte verrouillée';
       subtitle = details?.totalNumbers != null ? `${details.totalNumbers} numéros` : '';
+      break;
+    case PickerActivityType.PREDICTION_LINKED:
+      icon = '🔗';
+      message = 'Prédiction rattachée à la collecte';
+      subtitle = details?.predictionTitle || '';
       break;
     case PickerActivityType.SESSION_REOPENED:
       icon = '🔓';

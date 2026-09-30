@@ -156,6 +156,7 @@ router.get('/admin/status', requireAuth, (req, res) => {
     res.json({
       enabled: !!streamer.picker_enabled,
       autoStart: !!streamer.picker_auto_start,
+      autoClose: !!streamer.picker_auto_close,
       announceWinner: !!streamer.picker_announce_winner,
       chatWriteScopes: twitchService.checkChatWriteScopes(streamer),
       scopes,
@@ -217,6 +218,19 @@ router.post('/admin/auto-start', requireAuth, (req, res) => {
     const autoStart = req.body.autoStart !== false;
     twitchService.setPickerAutoStart(req.streamer.id, autoStart);
     res.json({ success: true, autoStart });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Active ou désactive la fermeture de la collecte par la prédiction
+ */
+router.post('/admin/auto-close', requireAuth, (req, res) => {
+  try {
+    const autoClose = req.body.autoClose !== false;
+    twitchService.setPickerAutoClose(req.streamer.id, autoClose);
+    res.json({ success: true, autoClose });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

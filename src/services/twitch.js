@@ -711,6 +711,19 @@ export function setPickerEnabled(streamerId, enabled) {
 }
 
 /**
+ * Active ou désactive la fermeture de la collecte par la prédiction
+ *
+ * @param {number} streamerId - ID interne du streamer
+ * @param {boolean} enabled
+ * @returns {void}
+ */
+export function setPickerAutoClose(streamerId, enabled) {
+  db.prepare(`
+    UPDATE streamers SET picker_auto_close = ?, updated_at = unixepoch() WHERE id = ?
+  `).run(enabled ? 1 : 0, streamerId);
+}
+
+/**
  * Active ou désactive l'annonce du gagnant dans le chat
  *
  * @param {number} streamerId - ID interne du streamer

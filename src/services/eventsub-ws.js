@@ -730,25 +730,18 @@ function handlePredictionBegin(event, streamerId) {
   const streamer = twitchService.getStreamerById(streamerId);
   if (!streamer?.picker_enabled) return;
 
-  if (!streamer.picker_auto_start) {
-    console.log(`[Picker] Prédiction détectée mais démarrage auto désactivé (streamer ${streamerId})`);
+  const { action, session, reason } = pickerService.handlePredictionStart(streamer, event);
+
+  if (action === 'ignored') {
+    console.log(`[Picker] Prédiction non rattachée (streamer ${streamerId}) : ${reason}`);
     return;
   }
 
-  // Une session déjà ouverte ne doit pas être écrasée
-  const active = pickerService.getActiveSession(streamerId);
-  if (active) {
-    console.log(`[Picker] Session ${active.id} déjà en cours, prédiction ignorée`);
-    return;
+  if (action === 'adopted') {
+    console.log(`[Picker] Session ${session.id} rattachée à la prédiction "${event.title}"`);
+  } else {
+    console.log(`[Picker] Session ${session.id} ouverte par la prédiction "${event.title}"`);
   }
-
-  const session = pickerService.createSession(streamerId, {
-    predictionId: event.id,
-    predictionTitle: event.title,
-    name: event.title
-  });
-
-  console.log(`[Picker] Session ${session.id} ouverte par la prédiction "${event.title}"`);
 
   broadcastPicker(session.id, {
     type: 'picker_session_started',
@@ -774,9 +767,7 @@ function handlePredictionLock(event, streamerId) {
   const streamer = twitchService.getStreamerById(streamerId);
   if (!streamer?.picker_enabled) return;
 
-  const session = pickerService.getSessionByPredictionId(streamerId, event.id)
-    || pickerService.getActiveSession(streamerId);
-
+  const session = pickerService.getSessionToClose(streamer, event.id);
   if (!session || session.status !== 'collecting') return;
 
   pickerService.lockSession(session.id);
@@ -798,10 +789,8 @@ function handlePredictionEnd(event, streamerId) {
   const streamer = twitchService.getStreamerById(streamerId);
   if (!streamer?.picker_enabled) return;
 
-  const session = pickerService.getSessionByPredictionId(streamerId, event.id)
-    || pickerService.getActiveSession(streamerId);
-
-  if (!session || session.status === 'ended') return;
+  const session = pickerService.getSessionToClose(streamer, event.id);
+  if (!session) return;
 
   pickerService.endSession(session.id);
   console.log(`[Picker] Session ${session.id} terminée par la prédiction`);
