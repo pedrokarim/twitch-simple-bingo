@@ -92,6 +92,8 @@ const Select = {
       item.setAttribute('role', 'option');
       item.dataset.value = option.value;
       item.disabled = option.disabled;
+      // Libellé tronqué par l'ellipse : le texte complet reste en infobulle
+      item.title = option.textContent.trim();
 
       // data-icon sur l'<option> permet une pastille à gauche du libellé
       const icon = option.dataset.icon;
@@ -126,6 +128,7 @@ const Select = {
       <span class="select-value">${selected ? selected.textContent : ''}</span>
       <span class="select-arrow" aria-hidden="true">▾</span>
     `;
+    trigger.title = selected ? selected.textContent.trim() : '';
 
     panel.querySelectorAll('.select-option').forEach(item => {
       item.classList.toggle('selected', item.dataset.value === select.value);

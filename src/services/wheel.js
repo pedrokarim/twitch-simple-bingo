@@ -17,6 +17,10 @@ import { config } from '../config.js';
  *
  * Le tirage est fait ici, côté serveur, avec crypto.randomInt : les clients ne
  * font qu'animer un résultat déjà décidé, identique pour tout le monde.
+ *
+ * Une « roue personnalisée » (source « custom ») est une fausse prédiction
+ * déjà terminée, à issue unique : le streamer y colle sa propre liste de noms
+ * ou reprend les participants d'un Number Picker, et profite du même tirage.
  */
 
 /**
@@ -27,7 +31,7 @@ import { config } from '../config.js';
  * @property {string} title
  * @property {'active'|'locked'|'resolved'|'canceled'} status
  * @property {string|null} winning_outcome_id
- * @property {'eventsub'|'import'|'simulation'} source
+ * @property {'eventsub'|'import'|'simulation'|'custom'} source
  * @property {number} winners_target - Nombre de gagnants à tirer
  * @property {'auto'|'wheel'|'slot'} draw_mode
  * @property {number} verified_only - 1 = ne tirer que parmi les parieurs vérifiés
@@ -47,7 +51,7 @@ import { config } from '../config.js';
  * @property {string|null} outcome_id
  * @property {number|null} channel_points_used
  * @property {number|null} channel_points_won
- * @property {'twitch'|'chat'|'manual'|'simulation'} source
+ * @property {'twitch'|'chat'|'manual'|'simulation'|'picker'} source
  * @property {number} verified - 1 = vu dans les top_predictors de Twitch
  * @property {number} excluded - 1 = retiré du tirage par le streamer
  * @property {number} shuffle_key - Ordre stable des parts sur la roue
@@ -70,6 +74,11 @@ const REEL_TAIL = 3;
 
 // Streamers dont une roue tourne encore : on n'empile pas deux tirages à l'écran
 const spinningUntil = new Map();
+
+// Roue personnalisée : taille maximale de la liste et d'un nom
+const CUSTOM_MAX_NAMES = 2000;
+const CUSTOM_NAME_MAX_LENGTH = 40;
+const CUSTOM_TITLE_MAX_LENGTH = 80;
 
 // ============================================
 // OUTILS
@@ -593,6 +602,7 @@ export function getPublicState(streamer) {
       id: prediction.id,
       title: prediction.title,
       status: prediction.status,
+      custom: isCustom(prediction),
       winningOutcome: winningOutcome ? { title: winningOutcome.title, color: winningOutcome.color } : null
     },
     mode,
@@ -753,8 +763,11 @@ export function updateDrawSettings(rowId, settings = {}) {
 /**
  * Ajoute à la main un parieur que Twitch n'a pas remonté
  *
+ * Sur une roue personnalisée, le nom est libre (espaces, ponctuation) : on
+ * peut y faire tourner autre chose que des pseudos Twitch.
+ *
  * @param {number} rowId
- * @param {string} rawName - Pseudo Twitch
+ * @param {string} rawName - Pseudo Twitch, ou nom libre sur une roue personnalisée
  * @param {string|null} [outcomeId] - Issue ; l'issue gagnante par défaut
  * @returns {WheelParticipant}
  * @throws {Error} Si le pseudo est invalide ou déjà présent
@@ -763,8 +776,15 @@ export function addManualParticipant(rowId, rawName, outcomeId = null) {
   const prediction = getPredictionById(rowId);
   if (!prediction) throw new Error('Prédiction introuvable');
 
-  const name = String(rawName || '').trim().replace(/^@/, '');
-  if (!/^[\p{L}\p{N}_]{2,25}$/u.test(name)) {
+  const custom = isCustom(prediction);
+  const name = custom
+    ? cleanCustomName(rawName)
+    : String(rawName || '').trim().replace(/^@/, '');
+
+  if (custom && !name) {
+    throw new Error('Écris un nom à ajouter');
+  }
+  if (!custom && !/^[\p{L}\p{N}_]{2,25}$/u.test(name)) {
     throw new Error('Pseudo invalide (2 à 25 lettres, chiffres ou _)');
   }
 
@@ -785,8 +805,12 @@ export function addManualParticipant(rowId, rawName, outcomeId = null) {
     throw new Error(`${existing.twitch_name} est déjà dans la liste`);
   }
 
+  if (custom && countParticipants(rowId) >= CUSTOM_MAX_NAMES) {
+    throw new Error(`Une roue accepte ${CUSTOM_MAX_NAMES.toLocaleString('fr-FR')} noms au maximum`);
+  }
+
   return upsertParticipant(rowId, {
-    twitchId: `manual-${login}`,
+    twitchId: `${custom ? 'name' : 'manual'}-${login}`,
     login,
     name,
     outcomeId: targetOutcome,
@@ -843,7 +867,9 @@ export function spin(rowId) {
 
   const pool = getEligiblePool(prediction);
   if (pool.length === 0) {
-    throw new Error('Plus personne à tirer parmi les parieurs de l\'issue gagnante');
+    throw new Error(isCustom(prediction)
+      ? 'Plus personne à tirer dans la roue'
+      : 'Plus personne à tirer parmi les parieurs de l\'issue gagnante');
   }
 
   const winnerIndex = randomInt(pool.length);
@@ -959,6 +985,166 @@ export function deletePrediction(rowId) {
     db.prepare('UPDATE streamers SET wheel_staged_prediction = NULL WHERE wheel_staged_prediction = ?').run(rowId);
     db.prepare('DELETE FROM wheel_predictions WHERE id = ?').run(rowId);
   })();
+}
+
+// ============================================
+// ROUE PERSONNALISÉE
+// ============================================
+
+/**
+ * @param {WheelPrediction|undefined} prediction
+ * @returns {boolean} true pour une roue remplie à la main ou depuis le picker
+ */
+export function isCustom(prediction) {
+  return prediction?.source === 'custom';
+}
+
+/**
+ * Nettoie un nom libre : pas de caractère invisible, espaces resserrés,
+ * « @ » de mention retiré, longueur bornée
+ *
+ * @param {unknown} raw
+ * @returns {string} Le nom propre, ou '' s'il ne reste rien
+ */
+function cleanCustomName(raw) {
+  return String(raw ?? '')
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^@+/, '')
+    .slice(0, CUSTOM_NAME_MAX_LENGTH)
+    .trim();
+}
+
+/**
+ * Découpe une liste collée : un nom par ligne, ou séparés par des virgules
+ * ou des points-virgules
+ *
+ * @param {string|string[]} input
+ * @returns {string[]} Noms nettoyés, vides écartés (doublons conservés)
+ */
+export function parseNameList(input) {
+  const parts = Array.isArray(input) ? input : String(input ?? '').split(/[\r\n,;]+/);
+  return parts.map(cleanCustomName).filter(Boolean);
+}
+
+/**
+ * @param {number} rowId
+ * @returns {number} Nombre de noms dans la roue, exclus compris
+ */
+function countParticipants(rowId) {
+  return db.prepare('SELECT COUNT(*) AS c FROM wheel_participants WHERE prediction_row_id = ?').get(rowId).c;
+}
+
+/**
+ * Raccourcit un titre trop long à la fin d'un mot, avec des points de suspension
+ *
+ * @param {string} title
+ * @returns {string}
+ */
+function shortenTitle(title) {
+  if (title.length <= CUSTOM_TITLE_MAX_LENGTH) return title;
+  const cut = title.slice(0, CUSTOM_TITLE_MAX_LENGTH - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > CUSTOM_TITLE_MAX_LENGTH / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+/**
+ * Crée une roue personnalisée vide
+ *
+ * C'est une prédiction déjà terminée, avec une seule issue gagnante qui
+ * regroupe tout le monde : le tirage, l'overlay et l'historique marchent
+ * sans rien changer.
+ *
+ * @param {number} streamerId
+ * @param {string} [rawTitle]
+ * @returns {WheelPrediction}
+ */
+export function createCustomWheel(streamerId, rawTitle) {
+  const title = shortenTitle(String(rawTitle ?? '').replace(/\s+/g, ' ').trim())
+    || `Roue du ${new Date().toLocaleDateString('fr-FR')}`;
+  const key = `custom-${Date.now()}-${randomInt(1e6)}`;
+  const outcomeId = `${key}-all`;
+
+  const { prediction } = upsertPrediction(streamerId, {
+    id: key,
+    title,
+    status: 'resolved',
+    winning_outcome_id: outcomeId,
+    outcomes: [{ id: outcomeId, title: 'Participants', color: null }],
+    started_at: new Date().toISOString()
+  }, { source: 'custom' });
+
+  return prediction;
+}
+
+/**
+ * Met des noms dans une roue personnalisée
+ *
+ * En mode remplacement, la roue est d'abord vidée, tirages compris : une
+ * nouvelle liste appelle un nouveau tirage. Les doublons (casse ignorée) et
+ * les noms déjà présents sont ignorés.
+ *
+ * @param {number} rowId
+ * @param {Array<{name: string, login?: string, twitchId?: string}>} entries
+ *   twitchId et login viennent du picker ; un nom tapé n'a que name
+ * @param {Object} [options]
+ * @param {boolean} [options.replace=false] - Vider la roue avant
+ * @param {'manual'|'picker'} [options.source='manual']
+ * @returns {{added: number, skipped: number, total: number}}
+ * @throws {Error} Si ce n'est pas une roue personnalisée ou si la liste est trop longue
+ */
+export function fillCustomWheel(rowId, entries, options = {}) {
+  const prediction = getPredictionById(rowId);
+  if (!isCustom(prediction)) {
+    throw new Error('Seule une roue personnalisée accepte une liste de noms');
+  }
+
+  const source = options.source === 'picker' ? 'picker' : 'manual';
+
+  const run = db.transaction(() => {
+    if (options.replace) {
+      db.prepare('DELETE FROM wheel_draws WHERE prediction_row_id = ?').run(rowId);
+      db.prepare('DELETE FROM wheel_participants WHERE prediction_row_id = ?').run(rowId);
+    }
+
+    const known = new Set(
+      db.prepare('SELECT twitch_login FROM wheel_participants WHERE prediction_row_id = ?')
+        .pluck().all(rowId)
+    );
+
+    let added = 0;
+    let skipped = 0;
+
+    for (const entry of entries) {
+      const name = cleanCustomName(entry.name);
+      const login = String(entry.login || name).toLowerCase();
+
+      if (!name || known.has(login)) {
+        skipped++;
+        continue;
+      }
+      if (known.size >= CUSTOM_MAX_NAMES) {
+        // La transaction est annulée : la roue reste telle qu'elle était
+        throw new Error(`Une roue accepte ${CUSTOM_MAX_NAMES.toLocaleString('fr-FR')} noms au maximum`);
+      }
+
+      known.add(login);
+      upsertParticipant(rowId, {
+        twitchId: entry.twitchId || `name-${login}`,
+        login,
+        name,
+        outcomeId: prediction.winning_outcome_id,
+        source,
+        verified: false
+      });
+      added++;
+    }
+
+    return { added, skipped, total: known.size };
+  });
+
+  return run();
 }
 
 // ============================================

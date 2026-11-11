@@ -20,12 +20,14 @@
   <style>
     .wheel-layout {
       display: grid;
-      grid-template-columns: 1fr 340px;
+      grid-template-columns: minmax(0, 1fr) 340px;
       gap: 24px;
       padding: 24px;
       align-items: start;
     }
-    @media (max-width: 1100px) { .wheel-layout { grid-template-columns: 1fr; } }
+    .wheel-layout > * { min-width: 0; }
+    @media (max-width: 1100px) { .wheel-layout { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 600px) { .wheel-layout { padding: 16px; } }
 
     .panel {
       background: var(--bg-secondary);
@@ -118,11 +120,12 @@
       gap: 16px;
       align-items: start;
     }
-    @media (max-width: 1400px) { .detail-grid { grid-template-columns: 1fr; } }
+    .detail-grid > * { min-width: 0; }
+    @media (max-width: 1400px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
 
     .controls-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
       gap: 12px;
       align-items: end;
     }
@@ -220,6 +223,17 @@
     }
     .staged-banner strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+    /* Roue personnalisée : pas d'issues sous le titre, donc pas de séparateur */
+    .card-solo-header .card-header { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .card-header h2.card-title { overflow-wrap: anywhere; }
+
+    /* Roue personnalisée : outils de remplissage */
+    .fill-block { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .fill-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .fill-grow { flex: 1 1 180px; min-width: 0; }
+    .fill-hint { font-size: 0.78rem; color: var(--text-muted); margin-top: 6px; }
+    .fill-textarea { width: 100%; max-width: 100%; min-height: 110px; resize: vertical; font-family: inherit; line-height: 1.5; }
+
     .stage-box {
       padding: 12px 16px 20px; border-radius: var(--radius-lg);
       background:
@@ -227,6 +241,10 @@
         radial-gradient(ellipse at 80% 100%, rgba(0, 245, 147, 0.08) 0%, transparent 55%),
         #12121a;
       border: 1px solid var(--border);
+      /* Les ampoules de la roue sont des carrés transparents pivotés : leur
+         boîte dépasse du disque et faisait défiler la page en largeur sur mobile */
+      overflow: hidden;
+      overflow: clip;
     }
   </style>
 </head>
@@ -274,6 +292,24 @@
       </div>
 
       <div>
+        <div class="panel">
+          <div class="panel-title">✍️ Roue personnalisée</div>
+          <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
+            Fais tourner ta propre liste de noms, sans prédiction : tape-les,
+            colle-les, ou reprends les participants d'un Number Picker.
+          </p>
+          <form id="custom-form">
+            <input class="form-input" id="custom-title" maxlength="80" autocomplete="off"
+                   placeholder="Nom de la roue (facultatif)" style="margin-bottom: 8px;">
+            <div style="margin-bottom: 8px;">
+              <select id="custom-source" data-select>
+                <option value="" data-icon="✍️">Liste vide, je mets les noms</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" style="width: 100%;" type="submit" id="custom-create">Créer la roue</button>
+          </form>
+        </div>
+
         <div class="panel">
           <div class="panel-title">Module</div>
           <div class="switch-row">
@@ -356,6 +392,7 @@
     let refreshPending = false;
     let refreshTimer = null;
     let ws = null;
+    let pickerSessions = [];  // sessions picker avec participants, pour remplir une roue
 
     const OUTCOME_COLORS = { blue: '#387aff', pink: '#f5009b' };
     const PARTICIPANTS_SHOWN = 300;
@@ -442,8 +479,41 @@
     const SOURCE_LABELS = {
       eventsub: 'Reçue en direct',
       import: 'Importée depuis Twitch',
-      simulation: 'Prédiction de test'
+      simulation: 'Prédiction de test',
+      custom: 'Roue personnalisée'
     };
+
+    const PICKER_STATUS_LABELS = {
+      collecting: 'en cours',
+      locked: 'verrouillée',
+      ended: 'terminée'
+    };
+
+    function isCustomWheel(prediction) {
+      return prediction?.source === 'custom';
+    }
+
+    /**
+     * Libellé d'une session picker dans les listes déroulantes
+     *
+     * @param {Object} s - Session renvoyée par /admin/picker-sessions
+     * @returns {string}
+     */
+    function pickerSessionLabel(s) {
+      return `${s.name} – ${plural(s.participants, 'participant')}, ${PICKER_STATUS_LABELS[s.status] || s.status}`;
+    }
+
+    /**
+     * Options <option> des sessions picker (la collecte en cours en premier,
+     * puisque la liste arrive déjà triée de la plus récente à la plus ancienne)
+     *
+     * @returns {string}
+     */
+    function pickerSessionOptions() {
+      return pickerSessions.map(s => `
+        <option value="${s.id}" data-icon="${s.status === 'ended' ? '🔢' : '🟢'}">${escapeHtml(pickerSessionLabel(s))}</option>
+      `).join('');
+    }
 
     // ============================================
     // CHARGEMENT
@@ -474,6 +544,24 @@
 
     async function loadDetail(id) {
       detail = await api(`/api/wheel/admin/predictions/${id}`);
+    }
+
+    /**
+     * Recharge les sessions du Number Picker et met à jour la liste du panneau
+     * de création (celle du détail est reconstruite à chaque rendu)
+     */
+    async function loadPickerSessions() {
+      try {
+        pickerSessions = await api('/api/wheel/admin/picker-sessions');
+      } catch (err) {
+        pickerSessions = [];
+      }
+
+      const select = document.getElementById('custom-source');
+      const current = select.value;
+      select.innerHTML = `<option value="" data-icon="✍️">Liste vide, je mets les noms</option>${pickerSessionOptions()}`;
+      select.value = pickerSessions.some(s => String(s.id) === current) ? current : '';
+      Select.refresh('custom-source');
     }
 
     /**
@@ -599,7 +687,11 @@
       if (id) {
         if (!detail || detail.prediction.id !== id) {
           document.getElementById('main-zone').innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
-          loadDetail(id).then(renderDetail).catch(err => {
+          loadDetail(id).then(async () => {
+            // La collecte en cours a pu gagner des participants depuis le chargement
+            if (isCustomWheel(detail.prediction)) await loadPickerSessions();
+            renderDetail();
+          }).catch(err => {
             document.getElementById('main-zone').innerHTML =
               `<div class="table-empty">Erreur : ${escapeHtml(err.message)}</div>`;
           });
@@ -680,17 +772,23 @@
                         ${p.source === 'simulation' ? ' <span class="badge neutral">🧪 Test</span>' : ''}
                       </td>
                       <td class="text-muted">${escapeHtml(p.date_label)}</td>
-                      <td>${p.winning_outcome_title
-                        ? `<span style="color: ${outcomeColor(p.winning_outcome_color)}">●</span> ${escapeHtml(p.winning_outcome_title)}`
-                        : '<span class="text-muted">–</span>'}</td>
+                      <td>${isCustomWheel(p)
+                        ? '<span class="text-muted">–</span>'
+                        : p.winning_outcome_title
+                          ? `<span style="color: ${outcomeColor(p.winning_outcome_color)}">●</span> ${escapeHtml(p.winning_outcome_title)}`
+                          : '<span class="text-muted">–</span>'}</td>
                       <td>
                         ${formatNumber(p.known_participants)}
-                        <span class="text-muted" style="font-size: 0.78rem;">/ ${formatNumber(p.total_users)} votants</span>
+                        <span class="text-muted" style="font-size: 0.78rem;">${isCustomWheel(p)
+                          ? (p.known_participants > 1 ? 'noms' : 'nom')
+                          : `/ ${formatNumber(p.total_users)} votants`}</span>
                       </td>
                       <td>${p.winner_names
                         ? `👑 ${escapeHtml(p.winner_names)}`
                         : '<span class="text-muted">–</span>'}</td>
-                      <td>${STATUS_BADGES[p.status] || escapeHtml(p.status)}</td>
+                      <td>${isCustomWheel(p)
+                        ? '<span class="badge neutral">✍️ Roue perso</span>'
+                        : (STATUS_BADGES[p.status] || escapeHtml(p.status))}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -740,6 +838,7 @@
           id: d.prediction.id,
           title: d.prediction.title,
           status: d.prediction.status,
+          custom: isCustomWheel(d.prediction),
           winningOutcome: winning ? { title: winning.title, color: winning.color } : null
         },
         mode: d.pool.mode,
@@ -761,7 +860,11 @@
       if (d.prediction.status === 'active') return '⏳ Paris encore ouverts';
       if (!d.prediction.winningOutcomeId) return 'Choisis d\'abord l\'issue gagnante';
       if (d.stats.winnersDrawn >= d.prediction.winnersTarget) return '✅ Tous les gagnants sont tirés';
-      if (d.pool.size === 0) return 'Plus personne à tirer';
+      if (d.pool.size === 0) {
+        return isCustomWheel(d.prediction) && d.participants.length === 0
+          ? 'Ajoute des noms pour lancer la roue'
+          : 'Plus personne à tirer';
+      }
       return null;
     }
 
@@ -775,16 +878,20 @@
       const keepStage = stage && stagePredictionId === p.id && document.getElementById('stage-root');
       const stageElement = keepStage ? document.getElementById('stage-root') : null;
 
+      const custom = isCustomWheel(p);
       const maxUsers = Math.max(1, ...d.outcomes.map(o => o.users));
       const blocker = spinBlocker(d);
       const wonDraws = d.draws.filter(dr => dr.status === 'won');
       const nextOrder = wonDraws.length + 1;
       const soundOn = readSoundPreference();
 
+      // Le rendu remplace tout le HTML : ce qui est en cours de saisie survit
+      const drafts = captureDrafts();
+
       zone.innerHTML = `
         <button class="btn btn-secondary btn-sm mb-4" id="back-to-list">← Retour aux prédictions</button>
 
-        <div class="card mb-4">
+        <div class="card mb-4 ${custom ? 'card-solo-header' : ''}">
           <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
             <div style="min-width: 0;">
               <h2 class="card-title">${escapeHtml(p.title)}</h2>
@@ -794,12 +901,12 @@
               </p>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
-              ${STATUS_BADGES[p.status] || ''}
+              ${custom ? '' : (STATUS_BADGES[p.status] || '')}
               <button class="btn btn-danger btn-sm" onclick="deletePrediction()" title="Supprimer de l'historique">🗑️</button>
             </div>
           </div>
 
-          <div style="margin-top: 16px;">
+          <div style="margin-top: 16px;" ${custom ? 'hidden' : ''}>
             ${d.outcomes.map(o => `
               <div class="outcome-row ${o.isWinner ? 'winner' : ''}" style="--outcome-color: ${outcomeColor(o.color)}">
                 <div class="outcome-bar" style="width: ${Math.round((o.users / maxUsers) * 100)}%"></div>
@@ -841,15 +948,17 @@
                 </div>
               </div>
 
-              <div class="switch-row" style="margin-top: 6px;">
-                <div>
-                  <div class="switch-label">Parieurs vérifiés uniquement</div>
-                  <div class="switch-hint">Ignore ceux qui se sont seulement déclarés dans le chat</div>
+              ${custom ? '' : `
+                <div class="switch-row" style="margin-top: 6px;">
+                  <div>
+                    <div class="switch-label">Parieurs vérifiés uniquement</div>
+                    <div class="switch-hint">Ignore ceux qui se sont seulement déclarés dans le chat</div>
+                  </div>
+                  <div class="switch ${p.verifiedOnly ? 'on' : ''}" id="switch-verified"></div>
                 </div>
-                <div class="switch ${p.verifiedOnly ? 'on' : ''}" id="switch-verified"></div>
-              </div>
 
-              ${renderDrawWarning(d)}
+                ${renderDrawWarning(d)}
+              `}
 
               <button class="spin-button" id="spin-button" ${blocker ? 'disabled' : ''}>
                 ${blocker || `🎡 Lancer la roue${p.winnersTarget > 1 ? ` – gagnant ${nextOrder}/${p.winnersTarget}` : ''}`}
@@ -888,27 +997,33 @@
           </div>
 
           <div class="card" style="padding: 20px;">
-            <div class="panel-title">Parieurs</div>
-            ${renderCoverage(d)}
+            ${custom ? renderNameTools(d) : `
+              <div class="panel-title">Parieurs</div>
+              ${renderCoverage(d)}
 
-            <div class="segmented mb-4" id="participant-filter">
-              <button data-filter="winning" class="${participantFilter === 'winning' ? 'active' : ''}">Issue gagnante</button>
-              <button data-filter="all" class="${participantFilter === 'all' ? 'active' : ''}">Tous</button>
-            </div>
+              <div class="segmented mb-4" id="participant-filter">
+                <button data-filter="winning" class="${participantFilter === 'winning' ? 'active' : ''}">Issue gagnante</button>
+                <button data-filter="all" class="${participantFilter === 'all' ? 'active' : ''}">Tous</button>
+              </div>
+            `}
 
             <div class="table-search mb-4">
-              <input class="form-input" id="participant-search" placeholder="Filtrer par pseudo…" value="${escapeHtml(participantQuery)}">
+              <input class="form-input" id="participant-search" placeholder="${custom ? 'Filtrer par nom…' : 'Filtrer par pseudo…'}" value="${escapeHtml(participantQuery)}">
             </div>
 
             <div class="participants-list" id="participants-list"></div>
 
             <form id="manual-form" style="display: flex; gap: 8px; margin-top: 14px;">
-              <input class="form-input" id="manual-name" placeholder="Ajouter un pseudo à la main" autocomplete="off">
+              <input class="form-input" id="manual-name" style="min-width: 0;" autocomplete="off"
+                     ${custom ? 'maxlength="40"' : ''}
+                     placeholder="${custom ? 'Ajouter un nom' : 'Ajouter un pseudo à la main'}">
               <button class="btn btn-secondary" type="submit">Ajouter</button>
             </form>
           </div>
         </div>
       `;
+
+      restoreDrafts(drafts);
 
       // ---- Scène de la roue ----
       const slot = document.getElementById('stage-slot');
@@ -988,6 +1103,90 @@
       `;
     }
 
+    /**
+     * Outils de remplissage d'une roue personnalisée : reprise d'un Number
+     * Picker et liste collée
+     *
+     * @param {Object} d - Détail de la roue
+     * @returns {string} HTML
+     */
+    function renderNameTools(d) {
+      const count = d.participants.length;
+
+      return `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px;">
+          <div class="panel-title" style="margin: 0;">Noms dans la roue (${formatNumber(count)})</div>
+          ${count > 0 ? '<button class="btn btn-secondary btn-sm" id="names-clear">Vider la roue</button>' : ''}
+        </div>
+
+        <div class="fill-block">
+          <label class="form-label">Reprendre un Number Picker</label>
+          ${pickerSessions.length > 0 ? `
+            <div class="fill-row">
+              <div class="fill-grow"><select id="picker-session" data-select>${pickerSessionOptions()}</select></div>
+              <button class="btn btn-secondary" type="button" id="picker-import">Remplir la roue</button>
+            </div>
+            <p class="fill-hint">Vide la roue, puis y met chaque participant de la session, une seule fois.</p>
+          ` : `
+            <p class="fill-hint" style="margin-top: 0;">Aucune session du Number Picker n'a encore de participant.</p>
+          `}
+        </div>
+
+        <div class="fill-block">
+          <label class="form-label" for="names-input">Coller une liste</label>
+          <textarea class="form-input fill-textarea" id="names-input" rows="5"
+                    placeholder="Un nom par ligne, ou séparés par des virgules"></textarea>
+          <div class="fill-row" style="margin-top: 8px;">
+            <button class="btn btn-primary btn-sm" type="button" id="names-replace">Remplacer la liste</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="names-append">Ajouter à la liste</button>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * Relève les saisies en cours avant un re-rendu du détail
+     *
+     * @returns {{values: Object<string, string>, focusId: string|null, selection: number[]|null}}
+     */
+    function captureDrafts() {
+      const values = {};
+      for (const id of ['names-input', 'manual-name', 'picker-session']) {
+        const field = document.getElementById(id);
+        if (field) values[id] = field.value;
+      }
+
+      const active = document.activeElement;
+      const focusId = active && active.id in values ? active.id : null;
+      const selection = focusId && typeof active.selectionStart === 'number'
+        ? [active.selectionStart, active.selectionEnd]
+        : null;
+
+      return { values, focusId, selection };
+    }
+
+    /**
+     * Remet les saisies relevées par captureDrafts
+     *
+     * @param {ReturnType<typeof captureDrafts>} drafts
+     * @returns {void}
+     */
+    function restoreDrafts(drafts) {
+      for (const [id, value] of Object.entries(drafts.values)) {
+        const field = document.getElementById(id);
+        if (!field) continue;
+        // Une session disparue de la liste ne doit pas laisser un choix vide
+        if (field.tagName === 'SELECT' && ![...field.options].some(o => o.value === value)) continue;
+        field.value = value;
+      }
+
+      const focused = drafts.focusId && document.getElementById(drafts.focusId);
+      if (focused) {
+        focused.focus();
+        if (drafts.selection) focused.setSelectionRange(...drafts.selection);
+      }
+    }
+
     function renderParticipants() {
       const list = document.getElementById('participants-list');
       if (!list || !detail) return;
@@ -1001,16 +1200,23 @@
         .filter(p => participantFilter === 'all' || !winningId || p.outcomeId === winningId)
         .filter(p => !query || p.name.toLowerCase().includes(query) || p.login.includes(query));
 
+      const custom = isCustomWheel(d.prediction);
+
       if (rows.length === 0) {
-        list.innerHTML = '<div class="table-empty">Personne ici pour l\'instant.</div>';
+        list.innerHTML = `<div class="table-empty">${custom && d.participants.length === 0
+          ? 'La roue est vide : colle une liste ou reprends un Number Picker.'
+          : 'Personne ici pour l\'instant.'}</div>`;
         return;
       }
 
-      const sourceTags = {
-        chat: '<span class="tag" title="Déclaré dans le chat">💬 chat</span>',
-        manual: '<span class="tag" title="Ajouté à la main">✍️ manuel</span>',
-        simulation: '<span class="tag">🧪</span>'
-      };
+      // Sur une roue personnalisée, tout est ajouté à la main : seul le picker se distingue
+      const sourceTags = custom
+        ? { picker: '<span class="tag" title="Repris du Number Picker">🔢 picker</span>' }
+        : {
+            chat: '<span class="tag" title="Déclaré dans le chat">💬 chat</span>',
+            manual: '<span class="tag" title="Ajouté à la main">✍️ manuel</span>',
+            simulation: '<span class="tag">🧪</span>'
+          };
 
       list.innerHTML = rows.slice(0, PARTICIPANTS_SHOWN).map(p => {
         const outcome = outcomeById.get(p.outcomeId);
@@ -1018,13 +1224,13 @@
         return `
           <div class="participant-row ${p.excluded ? 'excluded' : ''}" style="--outcome-color: ${outcomeColor(outcome?.color)}">
             <span class="participant-dot" title="${escapeHtml(outcome?.title || '')}"></span>
-            <span class="participant-name" title="${escapeHtml(p.login)}">${escapeHtml(p.name)}</span>
+            <span class="participant-name" title="${escapeHtml(custom ? p.name : p.login)}">${escapeHtml(p.name)}</span>
             <span class="participant-tags">
               ${p.verified ? '<span class="tag verified" title="Vu dans les données Twitch">✔ vérifié</span>' : (sourceTags[p.source] || '')}
               ${p.drawStatus === 'won' ? '<span class="tag won">👑 gagnant</span>' : ''}
               ${p.drawStatus === 'rerolled' ? '<span class="tag absent">absent</span>' : ''}
             </span>
-            <span class="participant-points">${p.pointsUsed ? `${formatNumber(p.pointsUsed)} pts` : ''}</span>
+            ${custom ? '' : `<span class="participant-points">${p.pointsUsed ? `${formatNumber(p.pointsUsed)} pts` : ''}</span>`}
             ${canToggle
               ? `<button class="participant-toggle" data-exclude="${p.id}" data-value="${p.excluded ? 0 : 1}"
                    title="${p.excluded ? 'Remettre dans le tirage' : 'Retirer du tirage'}">${p.excluded ? '↩' : '✕'}</button>`
@@ -1071,9 +1277,15 @@
         updateSettings({ drawMode: event.target.value });
       });
 
-      document.getElementById('switch-verified').addEventListener('click', () => {
+      document.getElementById('switch-verified')?.addEventListener('click', () => {
         updateSettings({ verifiedOnly: !detail.prediction.verifiedOnly });
       });
+
+      // Roue personnalisée
+      document.getElementById('picker-import')?.addEventListener('click', importFromPicker);
+      document.getElementById('names-replace')?.addEventListener('click', () => submitNames(true));
+      document.getElementById('names-append')?.addEventListener('click', () => submitNames(false));
+      document.getElementById('names-clear')?.addEventListener('click', clearWheel);
 
       document.querySelectorAll('[data-reroll]').forEach(btn => {
         btn.addEventListener('click', () => rerollDraw(parseInt(btn.dataset.reroll), btn.dataset.name));
@@ -1215,6 +1427,127 @@
         });
         renderDetail();
         toast(`✍️ ${name} ajouté`, 'success');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    // ============================================
+    // ACTIONS — ROUE PERSONNALISÉE
+    // ============================================
+
+    /**
+     * Demande confirmation avant d'écraser une roue qui a déjà des noms
+     *
+     * @param {string} replacement - Ce qui va prendre la place de la liste
+     * @returns {Promise<boolean>}
+     */
+    async function confirmReplace(replacement) {
+      const count = detail.participants.length;
+      if (count === 0) return true;
+
+      const drawn = detail.draws.length > 0 ? ', tirages compris,' : '';
+      return Dialog.danger(
+        `La roue contient déjà ${plural(count, 'nom')}. Elle sera vidée${drawn} puis remplie avec ${replacement}.`,
+        'Remplacer'
+      );
+    }
+
+    async function createCustomWheel(event) {
+      event.preventDefault();
+      const button = document.getElementById('custom-create');
+      const titleInput = document.getElementById('custom-title');
+      const sessionId = parseInt(document.getElementById('custom-source').value) || null;
+
+      button.disabled = true;
+      try {
+        const created = await api('/api/wheel/admin/custom', {
+          method: 'POST',
+          body: JSON.stringify({ title: titleInput.value, pickerSessionId: sessionId })
+        });
+        titleInput.value = '';
+        await loadPredictions();
+        detail = created;
+        UrlState.set({ prediction: created.prediction.id });
+        toast(sessionId
+          ? `✍️ Roue créée avec ${plural(created.participants.length, 'participant')}`
+          : '✍️ Roue créée : ajoute les noms', 'success');
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function importFromPicker() {
+      const sessionId = parseInt(document.getElementById('picker-session').value);
+      const session = pickerSessions.find(s => s.id === sessionId);
+      if (!session) return;
+
+      const confirmed = await confirmReplace(
+        `les ${plural(session.participants, 'participant')} de « ${escapeHtml(session.name)} »`
+      );
+      if (!confirmed) return;
+
+      try {
+        const result = await api(`/api/wheel/admin/predictions/${detail.prediction.id}/import-picker`, {
+          method: 'POST',
+          body: JSON.stringify({ sessionId })
+        });
+        detail = result.detail;
+        renderDetail();
+        toast(`🔢 ${plural(result.added, 'participant')} dans la roue`, 'success');
+        // Le compteur de la collecte en cours a pu bouger depuis le chargement
+        loadPickerSessions().then(() => { if (!stage?.isBusy()) renderDetail(); });
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function submitNames(replace) {
+      const input = document.getElementById('names-input');
+      const text = input.value.trim();
+      if (!text) {
+        toast('Colle d\'abord des noms dans la zone de texte', 'warning');
+        input.focus();
+        return;
+      }
+
+      if (replace && !(await confirmReplace('la liste collée'))) return;
+
+      try {
+        const result = await api(`/api/wheel/admin/predictions/${detail.prediction.id}/names`, {
+          method: 'POST',
+          body: JSON.stringify({ names: text, replace })
+        });
+        input.value = '';
+        detail = result.detail;
+        renderDetail();
+        toast(
+          `✍️ ${plural(result.added, 'nom')} ajouté${result.added > 1 ? 's' : ''}`
+            + (result.skipped > 0 ? ` – ${plural(result.skipped, 'doublon')} ignoré${result.skipped > 1 ? 's' : ''}` : ''),
+          result.added > 0 ? 'success' : 'warning'
+        );
+      } catch (err) {
+        toast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    async function clearWheel() {
+      const confirmed = await Dialog.danger(
+        `Retirer les ${plural(detail.participants.length, 'nom')} de la roue${detail.draws.length > 0 ? ', tirages compris' : ''} ?`,
+        'Vider'
+      );
+      if (!confirmed) return;
+
+      try {
+        const result = await api(`/api/wheel/admin/predictions/${detail.prediction.id}/names`, {
+          method: 'POST',
+          body: JSON.stringify({ names: '', replace: true })
+        });
+        detail = result.detail;
+        renderDetail();
+        toast('Roue vidée');
       } catch (err) {
         toast(`❌ ${err.message}`, 'error');
       }
@@ -1387,6 +1720,8 @@
     listSort.value = UrlState.get('sort', 'recent');
     listSort.addEventListener('change', () => UrlState.set({ sort: listSort.value, page: null }));
 
+    document.getElementById('custom-form').addEventListener('submit', createCustomWheel);
+
     Select.enhanceAll();
     UrlState.onChange(render);
 
@@ -1399,7 +1734,7 @@
     }, 1000);
 
     loadUser();
-    Promise.all([loadStatus(), loadPredictions()])
+    Promise.all([loadStatus(), loadPredictions(), loadPickerSessions()])
       .then(() => {
         renderStagedZone();
         render();

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as wheelService from '../services/wheel.js';
+import * as pickerService from '../services/picker.js';
 import * as twitchService from '../services/twitch.js';
 import * as eventsService from '../services/events.js';
 import * as eventsubService from '../services/eventsub-ws.js';
@@ -245,6 +246,112 @@ router.post('/admin/simulate', requireAuth, (req, res) => {
   try {
     const prediction = wheelService.createSimulatedPrediction(req.streamer.id, req.body.participants);
     res.json(detail(req, prediction.id));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ============================================
+// ROUTES ADMIN — ROUE PERSONNALISÉE
+// ============================================
+
+/**
+ * Participants d'une session picker du streamer connecté, prêts pour la roue
+ *
+ * @param {import('express').Request} req
+ * @param {unknown} rawSessionId
+ * @returns {{session: Object, entries: Array<{twitchId: string, login: string, name: string}>}}
+ * @throws {Error} Si la session n'existe pas ou n'appartient pas au streamer
+ */
+function loadPickerEntries(req, rawSessionId) {
+  const session = pickerService.getSessionById(parseInt(rawSessionId));
+  if (!session || session.streamer_id !== req.streamer.id) {
+    throw new Error('Session du Number Picker introuvable');
+  }
+
+  const entries = pickerService.getSessionParticipants(session.id).map(p => ({
+    twitchId: p.twitch_id,
+    login: p.twitch_login,
+    name: p.twitch_name
+  }));
+
+  return { session, entries };
+}
+
+/**
+ * Sessions du Number Picker qui ont des participants, pour remplir une roue
+ */
+router.get('/admin/picker-sessions', requireAuth, (req, res) => {
+  try {
+    const sessions = pickerService.getStreamerSessions(req.streamer.id, 50)
+      .filter(s => s.total_participants > 0)
+      .map(s => ({
+        id: s.id,
+        name: s.name,
+        status: s.status,
+        participants: s.total_participants,
+        createdAt: s.created_at
+      }));
+    res.json(sessions);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Crée une roue personnalisée, vide ou déjà remplie depuis une session picker
+ */
+router.post('/admin/custom', requireAuth, (req, res) => {
+  try {
+    const picked = req.body.pickerSessionId ? loadPickerEntries(req, req.body.pickerSessionId) : null;
+    const prediction = wheelService.createCustomWheel(
+      req.streamer.id,
+      req.body.title || picked?.session.name
+    );
+
+    if (picked) {
+      wheelService.fillCustomWheel(prediction.id, picked.entries, { replace: true, source: 'picker' });
+    }
+
+    res.json(detail(req, prediction.id));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/**
+ * Remplit une roue personnalisée avec une liste collée (remplacement ou ajout)
+ */
+router.post('/admin/predictions/:predictionId/names', requireAuth, (req, res) => {
+  const prediction = loadOwnedPrediction(req, res);
+  if (!prediction) return;
+
+  try {
+    const names = wheelService.parseNameList(req.body.names);
+    const result = wheelService.fillCustomWheel(
+      prediction.id,
+      names.map(name => ({ name })),
+      { replace: !!req.body.replace, source: 'manual' }
+    );
+    afterChange(req, prediction.id);
+    res.json({ ...result, detail: detail(req, prediction.id) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/**
+ * Vide la roue et la remplit avec les participants d'une session picker
+ */
+router.post('/admin/predictions/:predictionId/import-picker', requireAuth, (req, res) => {
+  const prediction = loadOwnedPrediction(req, res);
+  if (!prediction) return;
+
+  try {
+    const { session, entries } = loadPickerEntries(req, req.body.sessionId);
+    const result = wheelService.fillCustomWheel(prediction.id, entries, { replace: true, source: 'picker' });
+    afterChange(req, prediction.id);
+    res.json({ ...result, sessionName: session.name, detail: detail(req, prediction.id) });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

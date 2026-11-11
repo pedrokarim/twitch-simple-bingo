@@ -653,6 +653,25 @@ export function getSessionNumbers(sessionId) {
 }
 
 /**
+ * Participants uniques d'une session, dans l'ordre de leur premier numéro
+ *
+ * Sert à remplir une roue personnalisée : chaque viewer n'y figure qu'une
+ * fois, même s'il a réservé plusieurs numéros.
+ *
+ * @param {number} sessionId
+ * @returns {Array<{twitch_id: string, twitch_login: string, twitch_name: string}>}
+ */
+export function getSessionParticipants(sessionId) {
+  return db.prepare(`
+    SELECT twitch_id, twitch_login, twitch_name, MIN(created_at) AS first_at, MIN(id) AS first_id
+    FROM picker_numbers
+    WHERE session_id = ?
+    GROUP BY twitch_id
+    ORDER BY first_at ASC, first_id ASC
+  `).all(sessionId);
+}
+
+/**
  * Compte les numéros réservés
  *
  * @param {number} sessionId

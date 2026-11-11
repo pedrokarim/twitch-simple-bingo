@@ -506,13 +506,15 @@ const WheelStage = {
       el.title.textContent = s.prediction.title;
       el.kicker.textContent = done ? 'Tirage terminé' : 'Tirage au sort';
 
-      el.chipOutcome.hidden = !outcome;
-      if (outcome) {
+      // Une roue personnalisée n'a qu'une issue fictive : rien à afficher
+      const custom = !!s.prediction.custom;
+      el.chipOutcome.hidden = !outcome || custom;
+      if (outcome && !custom) {
         el.chipOutcome.innerHTML = `🏆 ${escapeHtml(outcome.title)}`;
         el.chipOutcome.style.setProperty('--chip-color', OUTCOME_COLORS[outcome.color] || '#9147ff');
       }
 
-      el.chipPool.textContent = `👥 ${plural(s.poolSize, 'parieur')}`;
+      el.chipPool.textContent = `👥 ${plural(s.poolSize, custom ? 'participant' : 'parieur')}`;
       el.chipPool.hidden = !outcome;
       el.chipProgress.textContent = `👑 ${Math.min(s.winners.length, s.winnersTarget)}/${s.winnersTarget}`;
     }
@@ -525,8 +527,9 @@ const WheelStage = {
           : 'En attente du résultat de la prédiction…';
       }
       if (s.winners.length >= s.winnersTarget) return '';
-      return s.winners.length > 0
-        ? 'Plus personne à tirer'
+      if (s.winners.length > 0) return 'Plus personne à tirer';
+      return s.prediction.custom
+        ? 'Aucun nom dans la roue'
         : 'Aucun parieur connu sur l\'issue gagnante';
     }
 
@@ -607,7 +610,8 @@ const WheelStage = {
       el.empty.classList.remove('active');
       el.stage.classList.add('spinning');
       el.chipProgress.textContent = `👑 ${spin.order}/${spin.target}`;
-      el.chipPool.textContent = `👥 ${plural(spin.poolSize, 'parieur')}`;
+      const custom = !!(nextState || state)?.prediction?.custom;
+      el.chipPool.textContent = `👥 ${plural(spin.poolSize, custom ? 'participant' : 'parieur')}`;
 
       try {
         if (spin.mode === 'wheel') await spinWheel(spin);
