@@ -94,8 +94,8 @@
       border-radius: var(--radius-md);
       background: linear-gradient(135deg, rgba(145,71,255,0.22), rgba(145,71,255,0.06));
       border: 1px solid var(--border-accent);
-      animation: cellIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
+    .number-cell.fresh { animation: cellIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
     @keyframes cellIn {
       from { transform: scale(0.6); opacity: 0; }
       to { transform: scale(1); opacity: 1; }
@@ -478,6 +478,9 @@
     let sessions = [];       // historique
     let ws = null;
     let selectedWinner = null;
+    let renderedSessionId = null;  // session dont les blocs sont posés à l'écran
+    let seenNumbers = new Set();   // numéros déjà affichés : seuls les autres s'animent
+    let settingsDirty = false;     // réglages modifiés à la main, pas encore enregistrés
 
     // ============================================
     // OUTILS
@@ -708,11 +711,29 @@
       document.getElementById('url-live').value = `${status.baseUrl}/picker/live/${status.twitchLogin}`;
     }
 
+    /**
+     * Remplace le contenu d'un bloc seulement s'il a changé
+     *
+     * Le tableau de bord se redessine à chaque message temps réel et toutes les
+     * 8 s : réécrire un bloc identique rejouerait ses animations pour rien.
+     *
+     * @param {HTMLElement} el
+     * @param {string} html
+     * @returns {boolean} vrai si le bloc a été réécrit
+     */
+    function patchHtml(el, html) {
+      if (el._renderedHtml === html) return false;
+      el.innerHTML = html;
+      el._renderedHtml = html;
+      return true;
+    }
+
     function renderSession() {
       const zone = document.getElementById('session-zone');
 
       if (!state) {
-        zone.innerHTML = `
+        renderedSessionId = null;
+        patchHtml(zone, `
           <div class="empty-state">
             <div class="empty-icon">🎯</div>
             <h2 style="margin-bottom: 8px;">Aucune collecte en cours</h2>
@@ -723,10 +744,100 @@
             </p>
             <button class="btn btn-primary btn-lg" onclick="startManualSession()">Démarrer une collecte</button>
           </div>
-        `;
+        `);
         return;
       }
 
+      if (renderedSessionId !== state.session.id) renderSessionLayout(zone);
+
+      patchHtml(document.getElementById('session-stats'), sessionStatsHtml());
+      patchHtml(document.getElementById('session-winner'), sessionWinnerHtml());
+      patchHtml(document.getElementById('session-header'), sessionHeaderHtml());
+
+      // Des réglages en cours de saisie ne sont jamais écrasés par l'état serveur
+      if (!settingsDirty && patchHtml(document.getElementById('session-settings'), sessionSettingsHtml())) {
+        Select.enhanceAll();
+      }
+
+      renderNumbers();
+    }
+
+    /**
+     * Pose les blocs de la session, une seule fois par session
+     *
+     * @param {HTMLElement} zone
+     * @returns {void}
+     */
+    function renderSessionLayout(zone) {
+      zone.innerHTML = `
+        <div id="session-stats"></div>
+        <div id="session-winner"></div>
+        <div class="card mb-4" id="session-header"></div>
+        <div class="card mb-4" id="session-settings"></div>
+        <div class="card" style="padding: 20px;">
+          <div class="panel-title" id="numbers-title"></div>
+          <p class="text-muted" id="numbers-empty">Personne n'a encore envoyé de numéro.</p>
+          <div class="numbers-grid" id="numbers-grid"></div>
+        </div>
+      `;
+      zone._renderedHtml = null;
+
+      renderedSessionId = state.session.id;
+      settingsDirty = false;
+      // Les numéros déjà là au premier affichage ne s'animent pas
+      seenNumbers = new Set(state.numbers.map(n => n.number));
+
+      document.getElementById('session-settings').addEventListener('input', () => { settingsDirty = true; });
+      document.getElementById('session-settings').addEventListener('change', () => { settingsDirty = true; });
+
+      document.getElementById('numbers-grid').addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-release]');
+        if (btn) releaseNumber(parseInt(btn.dataset.release), btn.dataset.user);
+      });
+    }
+
+    function sessionStatsHtml() {
+      return `
+        <div class="stats-bar" style="margin-bottom: 16px;">
+          <div class="stat-item">
+            <span class="stat-label">Numéros pris</span>
+            <span class="stat-value accent">${state.stats.total}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Participants</span>
+            <span class="stat-value success">${state.stats.participants}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Disponibles</span>
+            <span class="stat-value">${state.stats.available}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Remplissage</span>
+            <span class="stat-value warning">${state.stats.fillPercent}%</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function sessionWinnerHtml() {
+      const winner = state.winner;
+      if (!winner) return '';
+      return `
+        <div class="winner-card">
+          <span class="winner-card-crown">👑</span>
+          <div>
+            <div class="winner-card-label">Numéro gagnant</div>
+            <div style="display: flex; align-items: baseline; gap: 12px;">
+              <span class="winner-card-number">${winner.number}</span>
+              <span class="winner-card-user">${escapeHtml(winner.user)}</span>
+            </div>
+          </div>
+          <button class="btn btn-secondary btn-sm" style="margin-left: auto;" onclick="clearWinner()">Retirer</button>
+        </div>
+      `;
+    }
+
+    function sessionHeaderHtml() {
       const s = state.session;
       const statusLabels = {
         collecting: '<span class="badge collecting">🟢 Collecte ouverte</span>',
@@ -746,104 +857,101 @@
         actions.push('<button class="btn btn-danger btn-sm" onclick="clearNumbers()">🗑️ Vider les numéros</button>');
       }
 
-      const winner = state.winner;
-
-      const cells = [...state.numbers]
-        .sort((a, b) => a.number - b.number)
-        .map(n => `
-          <div class="number-cell ${winner && winner.number === n.number ? 'winner' : ''}">
-            ${s.status !== 'ended'
-              ? `<button class="number-cell-release" title="Libérer ce numéro" data-release="${n.number}" data-user="${escapeHtml(n.user)}">✕</button>`
-              : ''}
-            <span class="number-cell-value">${n.number}</span>
-            <span class="number-cell-user">${escapeHtml(n.user)}</span>
-          </div>
-        `).join('');
-
-      zone.innerHTML = `
-        <div class="stats-bar" style="margin-bottom: 16px;">
-          <div class="stat-item">
-            <span class="stat-label">Numéros pris</span>
-            <span class="stat-value accent">${state.stats.total}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">Participants</span>
-            <span class="stat-value success">${state.stats.participants}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">Disponibles</span>
-            <span class="stat-value">${state.stats.available}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">Remplissage</span>
-            <span class="stat-value warning">${state.stats.fillPercent}%</span>
+      return `
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">${escapeHtml(s.predictionTitle || s.name)}</h2>
+            <p class="card-subtitle">${statusLabels[s.status] || s.status} — plage ${s.minNumber}–${s.maxNumber}${s.onePerUser ? ' — 1 numéro par viewer' : ''}</p>
           </div>
         </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px;">${actions.join('')}</div>
+      `;
+    }
 
-        ${winner ? `
-          <div class="winner-card">
-            <span class="winner-card-crown">👑</span>
-            <div>
-              <div class="winner-card-label">Numéro gagnant</div>
-              <div style="display: flex; align-items: baseline; gap: 12px;">
-                <span class="winner-card-number">${winner.number}</span>
-                <span class="winner-card-user">${escapeHtml(winner.user)}</span>
-              </div>
-            </div>
-            <button class="btn btn-secondary btn-sm" style="margin-left: auto;" onclick="clearWinner()">Retirer</button>
+    function sessionSettingsHtml() {
+      const s = state.session;
+      return `
+        <div class="panel-title">Réglages de la collecte</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end;">
+          <div>
+            <label class="form-label">Nom</label>
+            <input class="form-input" id="set-name" value="${escapeHtml(s.name)}">
           </div>
-        ` : ''}
-
-        <div class="card mb-4">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">${escapeHtml(s.predictionTitle || s.name)}</h2>
-              <p class="card-subtitle">${statusLabels[s.status] || s.status} — plage ${s.minNumber}–${s.maxNumber}${s.onePerUser ? ' — 1 numéro par viewer' : ''}</p>
-            </div>
+          <div>
+            <label class="form-label">Min</label>
+            <input class="form-input" id="set-min" type="number" value="${s.minNumber}">
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px;">${actions.join('')}</div>
-        </div>
-
-        <div class="card mb-4">
-          <div class="panel-title">Réglages de la collecte</div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end;">
-            <div>
-              <label class="form-label">Nom</label>
-              <input class="form-input" id="set-name" value="${escapeHtml(s.name)}">
-            </div>
-            <div>
-              <label class="form-label">Min</label>
-              <input class="form-input" id="set-min" type="number" value="${s.minNumber}">
-            </div>
-            <div>
-              <label class="form-label">Max</label>
-              <input class="form-input" id="set-max" type="number" value="${s.maxNumber}">
-            </div>
-            <div>
-              <label class="form-label">1 numéro / viewer</label>
-              <select id="set-one-per-user" data-select>
-                <option value="1" data-icon="✅" ${s.onePerUser ? 'selected' : ''}>Oui</option>
-                <option value="0" data-icon="♾️" ${!s.onePerUser ? 'selected' : ''}>Non</option>
-              </select>
-            </div>
-            <button class="btn btn-secondary" onclick="saveSettings()">Enregistrer</button>
+          <div>
+            <label class="form-label">Max</label>
+            <input class="form-input" id="set-max" type="number" value="${s.maxNumber}">
           </div>
-        </div>
-
-        <div class="card" style="padding: 20px;">
-          <div class="panel-title">Numéros réservés (${state.stats.total})</div>
-          ${state.numbers.length > 0
-            ? `<div class="numbers-grid">${cells}</div>`
-            : '<p class="text-muted">Personne n\'a encore envoyé de numéro.</p>'}
+          <div>
+            <label class="form-label">1 numéro / viewer</label>
+            <select id="set-one-per-user" data-select>
+              <option value="1" data-icon="✅" ${s.onePerUser ? 'selected' : ''}>Oui</option>
+              <option value="0" data-icon="♾️" ${!s.onePerUser ? 'selected' : ''}>Non</option>
+            </select>
+          </div>
+          <button class="btn btn-secondary" onclick="saveSettings()">Enregistrer</button>
         </div>
       `;
+    }
 
-      // Boutons de libération : délégation pour éviter d'échapper des quotes en inline
-      zone.querySelectorAll('[data-release]').forEach(btn => {
-        btn.addEventListener('click', () => releaseNumber(parseInt(btn.dataset.release), btn.dataset.user));
+    /**
+     * Met à jour la grille des numéros case par case
+     *
+     * Une case inchangée garde son élément : seule une case nouvelle joue son
+     * animation d'entrée, les autres ne bougent pas.
+     *
+     * @returns {void}
+     */
+    function renderNumbers() {
+      const s = state.session;
+      const winner = state.winner;
+      const grid = document.getElementById('numbers-grid');
+
+      document.getElementById('numbers-title').textContent = `Numéros réservés (${state.stats.total})`;
+      document.getElementById('numbers-empty').hidden = state.numbers.length > 0;
+
+      const existing = new Map([...grid.children].map(cell => [cell.dataset.number, cell]));
+      const wanted = [...state.numbers].sort((a, b) => a.number - b.number).map(n => {
+        const isWinner = Boolean(winner && winner.number === n.number);
+        const releasable = s.status !== 'ended';
+        const key = `${n.user}|${isWinner}|${releasable}`;
+
+        const current = existing.get(String(n.number));
+        if (current && current.dataset.key === key) return current;
+
+        const cell = document.createElement('div');
+        cell.className = `number-cell${isWinner ? ' winner' : ''}${seenNumbers.has(n.number) ? '' : ' fresh'}`;
+        cell.dataset.number = n.number;
+        cell.dataset.key = key;
+        cell.innerHTML = `
+          ${releasable
+            ? `<button class="number-cell-release" title="Libérer ce numéro" data-release="${n.number}" data-user="${escapeHtml(n.user)}">✕</button>`
+            : ''}
+          <span class="number-cell-value">${n.number}</span>
+          <span class="number-cell-user" title="${escapeHtml(n.user)}">${escapeHtml(n.user)}</span>
+        `;
+        seenNumbers.add(n.number);
+        return cell;
       });
 
-      Select.enhanceAll();
+      // Retire les cases disparues puis insère les nouvelles à leur place, sans
+      // déplacer celles qui restent (un déplacement relancerait leur animation)
+      const keep = new Set(wanted);
+      for (const cell of [...grid.children]) {
+        if (keep.has(cell)) continue;
+        cell.remove();
+        // Un numéro libéré puis repris doit de nouveau s'animer
+        if (!state.numbers.some(n => String(n.number) === cell.dataset.number)) {
+          seenNumbers.delete(Number(cell.dataset.number));
+        }
+      }
+      wanted.forEach((cell, index) => {
+        const atIndex = grid.children[index];
+        if (atIndex !== cell) grid.insertBefore(cell, atIndex || null);
+      });
     }
 
     function renderActivitiesTab() {
@@ -1327,6 +1435,7 @@
           })
         });
         toast('✅ Réglages enregistrés', 'success');
+        settingsDirty = false;
         await refreshSession();
       } catch (err) {
         toast(`❌ ${err.message}`, 'error');

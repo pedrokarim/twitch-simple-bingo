@@ -1156,6 +1156,10 @@
         if (field) values[id] = field.value;
       }
 
+      // Le nombre de gagnants suit le serveur, sauf pendant qu'on le tape
+      const target = document.getElementById('winners-target');
+      if (target && document.activeElement === target) values['winners-target'] = target.value;
+
       const active = document.activeElement;
       const focusId = active && active.id in values ? active.id : null;
       const selection = focusId && typeof active.selectionStart === 'number'
