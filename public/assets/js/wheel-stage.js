@@ -1,5 +1,5 @@
 /**
- * WheelStage — moteur d'animation du module Prediction Wheel
+ * WheelStage – moteur d'animation du module Prediction Wheel
  *
  * Partagé par l'overlay OBS (/wheel/overlay/:login) et le dashboard, pour que
  * le streamer voie exactement ce que voit son public : même roue, mêmes parts,

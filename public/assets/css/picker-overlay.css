@@ -1,5 +1,5 @@
 /* ============================================
-   NUMBER PICKER — Overlay OBS
+   NUMBER PICKER – Overlay OBS
    Fond transparent par défaut : la page est pensée pour une Browser Source.
    ============================================ */
 
@@ -95,10 +95,8 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
 #header.active { display: block; }
 
 .header-kicker {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 1.4px;
   opacity: 0.85;
   margin-bottom: 2px;
 }
@@ -201,8 +199,10 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
   height: 35px;
   padding: 0 12px;
   border-radius: 10px;
-  background: rgba(10, 8, 20, 0.7);
-  border-left: 3px solid var(--picker-accent);
+  /* Teinte violette légère sur le fond sombre, lisible par-dessus le jeu */
+  background:
+    linear-gradient(rgba(145, 71, 255, 0.2), rgba(145, 71, 255, 0.2)),
+    rgba(10, 8, 20, 0.7);
   backdrop-filter: blur(8px);
   animation: settleIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -276,10 +276,8 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
 }
 
 .bubble-status {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
   margin-top: 6px;
   opacity: 0.95;
 }
@@ -367,16 +365,7 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
   font-weight: 800;
   letter-spacing: -0.5px;
   margin-bottom: 10px;
-  background: linear-gradient(100deg, #fff 20%, var(--picker-accent) 50%, #fff 80%);
-  background-size: 220% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: shimmer 3.5s linear infinite;
-}
-
-@keyframes shimmer {
-  to { background-position: 220% center; }
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 }
 
 .idle-sub {
@@ -419,7 +408,6 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
   80% { transform: scale(1.16); }
 }
 
-.idle-hint-arrow { opacity: 0.5; font-size: 18px; }
 .idle-hint-text { font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
 
 /* ============================================
@@ -489,10 +477,8 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
 }
 
 .winner-kicker {
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 3px;
   color: var(--picker-accent);
   margin-bottom: 12px;
 }
@@ -579,10 +565,8 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
 #recap::-webkit-scrollbar-thumb { background: rgba(145, 71, 255, 0.5); border-radius: 3px; }
 
 #recap h2 {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 2px;
   text-align: center;
   color: var(--picker-accent);
   margin-bottom: 16px;
@@ -608,11 +592,9 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
 }
 
 .recap-stat-label {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.7);
   margin-top: 4px;
 }
 
@@ -734,5 +716,4 @@ body.compact #sidebar { transform: scale(0.85); transform-origin: top left; }
   .ambient-bubble, .idle-ring, .idle-emoji, .streak-flame, .lock-icon, .idle-hint-bubble {
     animation: none !important;
   }
-  .idle-title { animation: none; -webkit-text-fill-color: #fff; }
 }

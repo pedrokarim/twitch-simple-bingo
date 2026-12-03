@@ -59,6 +59,11 @@
   scrollbar-width: none;
 }
 .tabs-bar::-webkit-scrollbar { display: none; }
+@media (max-width: 560px) {
+  /* Les trois onglets tiennent sur un écran de téléphone sans défiler */
+  .tabs-bar { padding: 0 8px; gap: 0; }
+  .tab-button { padding: 14px 12px; }
+}
 
 .tab-button {
   position: relative;
@@ -75,7 +80,7 @@
 }
 
 .tab-button:hover { color: var(--text-primary); }
-.tab-button.active { color: var(--accent-primary); }
+.tab-button.active { color: var(--text-primary); }
 
 .tab-button::after {
   content: '';
@@ -92,12 +97,7 @@
 .tab-button.active::after { transform: scaleX(1); }
 
 .tab-panel { display: none; }
-.tab-panel.active { display: block; animation: tabIn 0.3s ease-out; }
-
-@keyframes tabIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+.tab-panel.active { display: block; }
 
 /* ============================================
    BARRE D'OUTILS DE TABLE
@@ -117,16 +117,26 @@
   min-width: 200px;
 }
 .table-search .form-input { padding-left: 38px; }
+/* Loupe Solar Linear (solar:magnifier-linear), dessinée en masque pour suivre la couleur du texte */
 .table-search::before {
-  content: '🔍';
+  content: '';
   position: absolute;
-  left: 13px;
+  left: 14px;
   top: 50%;
+  width: 16px;
+  height: 16px;
   transform: translateY(-50%);
-  font-size: 0.85rem;
-  opacity: 0.6;
+  background: var(--text-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-width='1.5'%3E%3Ccircle cx='11.5' cy='11.5' r='9.5'/%3E%3Cpath d='M18.2168 18.2178L21.9994 22.0004'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-width='1.5'%3E%3Ccircle cx='11.5' cy='11.5' r='9.5'/%3E%3Cpath d='M18.2168 18.2178L21.9994 22.0004'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
   pointer-events: none;
   z-index: 1;
+}
+
+/* Un tableau large défile dans son cadre, jamais la page entière */
+.table-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .data-table {
@@ -138,11 +148,9 @@
 .data-table th {
   padding: 10px 14px;
   text-align: left;
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -317,3 +325,11 @@
 
 .select-option-check { color: var(--accent-primary); font-weight: 700; opacity: 0; }
 .select-option.selected .select-option-check { opacity: 1; }
+
+/* Titre d'un panneau ou d'un bloc de tableau de bord */
+.panel-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 14px;
+}

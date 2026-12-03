@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Number Picker — Overlay</title>
+  <title>Number Picker – Overlay</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <link rel="stylesheet" href="/assets/css/picker-overlay.css">
@@ -14,7 +14,7 @@
 
   <!-- Bandeau titre -->
   <div id="header">
-    <div class="header-kicker" id="header-kicker">Choisis ton numéro !</div>
+    <div class="header-kicker" id="header-kicker">Envoie ton numéro dans le chat</div>
     <div class="header-title" id="header-title">En attente…</div>
     <div class="header-meta">
       <span class="chip" id="chip-count">0 numéro</span>
@@ -26,7 +26,7 @@
   <!-- Compteur de série : s'allume quand ça envoie vite -->
   <div id="streak">
     <span class="streak-flame">🔥</span>
-    <span class="streak-text"><span id="streak-count">0</span> d'affilée !</span>
+    <span class="streak-text"><span id="streak-count">0</span> d'affilée</span>
   </div>
 
   <!-- Liste des numéros réservés -->
@@ -40,25 +40,24 @@
       <span class="idle-ring delay"></span>
     </div>
     <div class="idle-title">En attente d'une prédiction</div>
-    <div class="idle-sub" id="idle-sub">Dès que le stream lance une prédiction, envoie ton numéro dans le chat !</div>
+    <div class="idle-sub" id="idle-sub">Dès que le stream lance une prédiction, envoie ton numéro dans le chat.</div>
     <div class="idle-hint">
       <span class="idle-hint-bubble">42</span>
-      <span class="idle-hint-arrow">→</span>
-      <span class="idle-hint-text">un message, juste le numéro</span>
+      <span class="idle-hint-text">Un message avec juste le numéro</span>
     </div>
   </div>
 
   <!-- Bandeau de verrouillage -->
   <div id="locked-banner">
     <span class="lock-icon">🔒</span>
-    <span>Collecte terminée !</span>
+    <span>Collecte fermée</span>
   </div>
 
   <!-- Révélation du gagnant -->
   <div id="winner">
     <span class="winner-crown">👑</span>
     <span class="winner-kicker">Le numéro gagnant est</span>
-    <span class="winner-number" id="winner-number">—</span>
+    <span class="winner-number" id="winner-number">–</span>
     <span class="winner-user" id="winner-user"></span>
   </div>
 

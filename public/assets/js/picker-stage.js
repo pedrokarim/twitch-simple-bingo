@@ -1,5 +1,5 @@
 /**
- * PickerStage — moteur d'animation du Number Picker
+ * PickerStage – moteur d'animation du Number Picker
  *
  * Partagé par l'overlay OBS (/picker/overlay/:login) et la page live publique
  * (/picker/live/:login) pour que le public voie exactement la même chose que
@@ -222,7 +222,7 @@ const PickerStage = {
      * Numéro déjà pris : la bulle rougit, tremble, puis se dégonfle.
      */
     function animateRejected(number, user, owner, rush) {
-      const bubble = createBubble(number, user, true, 'Déjà pris !');
+      const bubble = createBubble(number, user, true, 'Déjà pris');
       const speed = rush ? 0.6 : 1;
 
       if (owner) {
@@ -372,7 +372,7 @@ const PickerStage = {
       if (!reached || reached <= lastMilestone) return;
 
       lastMilestone = reached;
-      showToast(`🎉 ${reached} numéros !`);
+      showToast(`${reached} numéros réservés`);
       fireConfetti(0.5, 0.35, 60);
     }
 
@@ -426,7 +426,7 @@ const PickerStage = {
 
       if (el.headerTitle) el.headerTitle.textContent = s.predictionTitle || s.name;
       if (el.headerKicker) {
-        el.headerKicker.textContent = s.status === 'locked' ? 'Collecte fermée' : 'Choisis ton numéro !';
+        el.headerKicker.textContent = s.status === 'locked' ? 'Collecte fermée' : 'Envoie ton numéro dans le chat';
       }
 
       const total = state.stats.total;
@@ -517,7 +517,7 @@ const PickerStage = {
       if (entries.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'recap-empty';
-        empty.textContent = 'Aucun numéro réservé cette fois-ci 😶';
+        empty.textContent = 'Aucun numéro réservé.';
         el.recapList.appendChild(empty);
         return;
       }

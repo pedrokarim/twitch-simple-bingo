@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard — Twitch Simple Bingo</title>
+  <title>Dashboard – Twitch Simple Bingo</title>
   <link rel="stylesheet" href="/assets/css/styles.css">
   <link rel="stylesheet" href="/assets/css/components.css">
   <link rel="stylesheet" href="/assets/css/dialog.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/iconify-icon@3.0.5/dist/iconify-icon.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <script src="/assets/js/dialog.js"></script>
@@ -37,17 +38,12 @@
       min-width: 65px;
       font-size: 1rem;
       position: relative;
-      transition: all 0.3s ease;
     }
     .bingo-grid-auto .bingo-cell-number { font-size: 1.3rem; }
     .bingo-grid-auto .bingo-cell-user { font-size: 0.6rem; }
-    
+
     .bingo-cell.clickable { cursor: pointer; }
-    .bingo-cell.clickable:hover { 
-      transform: scale(1.08); 
-      box-shadow: 0 0 25px var(--accent-glow);
-      z-index: 10;
-    }
+    .bingo-cell.clickable:hover { border-color: var(--accent-primary); }
     
     /* Case révélée gagnante */
     .bingo-cell.revealed-winner {
@@ -64,7 +60,7 @@
     .bingo-cell.revealed-loser {
       opacity: 0.4;
       background: var(--bg-tertiary) !important;
-      border-color: var(--border-color) !important;
+      border-color: var(--border) !important;
       cursor: default !important;
       position: relative;
     }
@@ -85,7 +81,6 @@
     /* Activités cliquables */
     .activity-item.clickable:hover {
       background: var(--bg-secondary) !important;
-      transform: translateX(4px);
     }
     
     /* Indicateur secret pour admin (numéro gagnant non révélé) - caché par défaut */
@@ -135,19 +130,20 @@
       align-items: center;
       justify-content: center;
       opacity: 0;
-      transform: scale(0.8);
-      transition: all 0.15s ease;
+      transition: opacity 0.15s ease, background-color 0.15s ease;
       z-index: 1000;
       pointer-events: auto !important;
     }
     .bingo-cell:hover .revoke-btn {
       opacity: 1;
-      transform: scale(1);
     }
     .revoke-btn:hover {
       background: #ff3333;
-      transform: scale(1.15);
     }
+
+    /* Au survol d'une récompense, seul le bord change */
+    .reward-item { transition: border-color 0.15s ease, background-color 0.15s ease; }
+    .reward-item:not(.linked):hover { border-color: var(--border-accent) !important; }
     
     .winners-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .winner-badge {
@@ -196,8 +192,8 @@
     
     .reveal-banner {
       padding: 20px 24px;
-      background: linear-gradient(135deg, rgba(145,71,255,0.2), rgba(120,50,200,0.1));
-      border: 2px solid var(--accent-primary);
+      background: rgba(145,71,255,0.1);
+      border: 1px solid var(--border);
       border-radius: var(--radius-md);
       margin-bottom: 16px;
       text-align: center;
@@ -258,17 +254,17 @@
         <div class="nav">
           <div class="user-info">
             <div class="user-avatar" id="user-avatar"></div>
-            <span class="user-name" id="user-name">...</span>
+            <span class="user-name" id="user-name">…</span>
           </div>
-          <a href="/auth/logout" class="btn btn-secondary btn-sm">Déconnexion</a>
+          <a href="/auth/logout" class="btn btn-secondary btn-sm"><iconify-icon icon="solar:logout-2-linear" aria-hidden="true"></iconify-icon>Déconnexion</a>
         </div>
       </div>
     </header>
 
     <div class="tabs-bar" data-tabs>
-      <button class="tab-button" data-tab="current">🎲 Événement actuel</button>
-      <button class="tab-button" data-tab="activities">📋 Activités</button>
-      <button class="tab-button" data-tab="history">📚 Historique</button>
+      <button class="tab-button" data-tab="current">Événement actuel</button>
+      <button class="tab-button" data-tab="activities">Activités</button>
+      <button class="tab-button" data-tab="history">Historique</button>
     </div>
 
     <!-- Tab: Événement actuel -->
@@ -277,7 +273,7 @@
         <div style="font-size: 5rem; margin-bottom: 24px;">🎲</div>
         <h2 style="margin-bottom: 8px;">Pas d'événement en cours</h2>
         <p class="text-muted mb-6">Crée un nouvel événement bingo</p>
-        <button class="btn btn-primary btn-lg" onclick="showCreateModal()">Créer un événement</button>
+        <button class="btn btn-primary btn-lg" onclick="showCreateModal()"><iconify-icon icon="solar:add-circle-linear" aria-hidden="true"></iconify-icon>Créer un événement</button>
       </div>
 
       <div id="active-event" class="hidden">
@@ -285,10 +281,10 @@
           <div>
             <!-- Bannière mode révélation -->
             <div id="reveal-banner" class="reveal-banner hidden">
-              🎰 <strong>Mode révélation</strong> — Clique sur les cases pour découvrir si elles sont gagnantes !
+              <strong>Mode révélation</strong>&nbsp;: clique sur une case pour voir si elle est gagnante.
               <div style="margin-top: 8px; font-size: 0.9rem; display: flex; gap: 24px; justify-content: center;">
-                <span>🏆 <span id="reveal-progress">0/0</span> gagnants trouvés</span>
-                <span>📦 <span id="cells-revealed-progress">0/0</span> cases ouvertes</span>
+                <span><span id="reveal-progress">0/0</span> gagnants trouvés</span>
+                <span><span id="cells-revealed-progress">0/0</span> cases ouvertes</span>
               </div>
             </div>
             
@@ -320,8 +316,8 @@
                   <p class="card-subtitle" id="event-status"></p>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                  <button class="btn btn-secondary btn-sm" onclick="showUrlMenu()">📋 URL ▾</button>
-                  <a id="grid-link" href="#" target="_blank" class="btn btn-secondary btn-sm">↗ Grille</a>
+                  <button class="btn btn-secondary btn-sm" onclick="showUrlMenu()"><iconify-icon icon="solar:link-linear" aria-hidden="true"></iconify-icon>Copier un lien</button>
+                  <a id="grid-link" href="#" target="_blank" class="btn btn-secondary btn-sm"><iconify-icon icon="solar:square-arrow-right-up-linear" aria-hidden="true"></iconify-icon>Ouvrir la grille</a>
                 </div>
               </div>
               <div id="grid"></div>
@@ -329,7 +325,7 @@
             
             <!-- Gagnants révélés -->
             <div id="winners-section" class="card hidden" style="margin-top: 16px;">
-              <h3 class="card-title">🏆 Gagnants révélés</h3>
+              <h3 class="card-title">Gagnants révélés</h3>
               <div id="winners-list" class="winners-list"></div>
             </div>
           </div>
@@ -342,13 +338,13 @@
             </div>
 
             <div class="sidebar-section">
-              <div class="sidebar-title">🎁 Récompense Twitch</div>
+              <div class="sidebar-title">Récompense Twitch</div>
               <div id="rewards-section">
                 <button class="btn btn-secondary" style="width: 100%; margin-bottom: 8px;" onclick="loadRewards()">
-                  🔄 Charger les récompenses
+                  <iconify-icon icon="solar:refresh-linear" aria-hidden="true"></iconify-icon>Charger les récompenses
                 </button>
                 <div id="rewards-list" class="hidden">
-                  <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 8px;">Sélectionne la récompense Bingo :</p>
+                  <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 8px;">Sélectionne la récompense Bingo&nbsp;:</p>
                   <div id="rewards-container" style="max-height: 300px; overflow-y: auto;"></div>
                 </div>
                 <div id="rewards-status" class="mt-2" style="font-size: 0.85rem;"></div>
@@ -356,7 +352,7 @@
             </div>
 
             <div class="sidebar-section" id="simulation-section">
-              <div class="sidebar-title">🧪 Simulation</div>
+              <div class="sidebar-title">Simulation</div>
               <input type="text" id="sim-username" class="form-input mb-2" placeholder="Pseudo">
               <button class="btn btn-secondary" style="width: 100%;" onclick="simulateReward()">Simuler</button>
               <div id="sim-result" class="mt-4 hidden"></div>
@@ -378,7 +374,7 @@
       <div class="card" style="max-width: 900px; margin: 0 auto;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
           <h2 class="card-title" style="margin: 0;">Activités récentes</h2>
-          <button class="btn btn-secondary btn-sm" onclick="loadActivities()">🔄 Rafraîchir</button>
+          <button class="btn btn-secondary btn-sm" onclick="loadActivities()"><iconify-icon icon="solar:refresh-linear" aria-hidden="true"></iconify-icon>Rafraîchir</button>
         </div>
         <div id="activities-list"><div class="loading"><div class="spinner"></div></div></div>
       </div>
@@ -578,7 +574,7 @@
                     ${a.subtitle ? `<div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 2px;">${a.subtitle}</div>` : ''}
                     <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
                       ${a.timeStr}${a.event_name ? ` • <span style="color: var(--accent-primary);">${a.event_name}</span>` : ''}
-                      ${a.hasDetails ? ' • <span style="color: var(--accent-secondary);">📋 Détails</span>' : ''}
+                      ${a.hasDetails ? ' • <span style="color: var(--accent-secondary);">Voir les détails</span>' : ''}
                     </div>
                   </div>
                 </div>
@@ -607,7 +603,7 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
             <div class="text-muted" style="font-size: 0.75rem;">ID Activité</div>
-            <div style="font-family: monospace;">#${activity.id}</div>
+            <div style="font-variant-numeric: tabular-nums;">#${activity.id}</div>
           </div>
           <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
             <div class="text-muted" style="font-size: 0.75rem;">Date/Heure</div>
@@ -623,7 +619,7 @@
             <div class="text-muted" style="font-size: 0.75rem;">Utilisateur</div>
             <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
               <strong>${activity.twitch_name}</strong>
-              ${activity.twitch_id ? `<span class="text-muted" style="font-size: 0.8rem;">(ID: ${activity.twitch_id})</span>` : ''}
+              ${activity.twitch_id ? `<span class="text-muted" style="font-size: 0.8rem;">(ID&nbsp;: ${activity.twitch_id})</span>` : ''}
             </div>
           </div>
         `;
@@ -653,14 +649,14 @@
           if (key === 'claimUrl') {
             displayValue = `<div style="display: flex; gap: 8px; align-items: center;">
               <input type="text" readonly value="${value}" style="flex: 1; padding: 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-secondary); font-size: 0.8rem;">
-              <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${value}'); this.textContent='✓';">📋</button>
+              <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${value}'); this.textContent='Copié';"><iconify-icon icon="solar:copy-linear" aria-hidden="true"></iconify-icon>Copier</button>
             </div>`;
           } else if (key === 'expiresAt' || key === 'assignedAt' || key === 'claimedAt') {
             displayValue = new Date(value * 1000).toLocaleString('fr-FR');
           } else if (key === 'responseTime' || key === 'duration' || key === 'expiresIn') {
             displayValue = formatActivityDuration(value);
           } else if (typeof value === 'boolean') {
-            displayValue = value ? '✅ Oui' : '❌ Non';
+            displayValue = value ? 'Oui' : 'Non';
           } else if (typeof value === 'object') {
             displayValue = JSON.stringify(value, null, 2);
           }
@@ -679,7 +675,6 @@
       detailsHtml += '</div>';
       
       Dialog.show(
-        activity.icon,
         `<div style="text-align: left; font-size: 0.9rem;"><strong style="font-size: 1rem;">Détails de l'activité</strong></div><div style="margin-top: 12px; text-align: left;">${detailsHtml}</div>`,
         `<button class="btn btn-primary" onclick="Dialog.close(true)">Fermer</button>`
       );
@@ -687,30 +682,30 @@
     
     function formatDetailKey(key) {
       const translations = {
-        claimUrl: '🔗 Lien de claim',
-        expiresAt: '⏰ Expire le',
-        expiresIn: '⏱️ Durée de validité',
-        eventName: '🎲 Événement',
-        responseTime: '⚡ Temps de réponse',
-        assignedAt: '📅 Assigné le',
-        claimedAt: '✅ Confirmé le',
-        previousStatus: '📊 Statut précédent',
-        totalParticipants: '👥 Total participants',
-        claimedCount: '✅ Confirmés',
-        pendingCount: '⏳ En attente',
-        winnersRevealed: '🏆 Gagnants révélés',
-        winnersTotal: '🎯 Total gagnants',
-        drawOrder: '🔢 Ordre de tirage',
-        hasClaim: '📝 Réclamée',
-        minNumber: '1️⃣ Numéro min',
-        maxNumber: '🔢 Numéro max',
-        totalNumbers: '📊 Total cases',
-        winnersCount: '🏆 Nombre gagnants',
-        claimDurationSeconds: '⏱️ Durée de claim',
-        onePerUser: '👤 Un seul par utilisateur',
-        drawMode: '🎲 Mode de tirage',
-        showUsernames: '👁️ Afficher pseudos',
-        duration: '⏱️ Durée totale'
+        claimUrl: 'Lien de claim',
+        expiresAt: 'Expire le',
+        expiresIn: 'Durée de validité',
+        eventName: 'Événement',
+        responseTime: 'Temps de réponse',
+        assignedAt: 'Assigné le',
+        claimedAt: 'Confirmé le',
+        previousStatus: 'Statut précédent',
+        totalParticipants: 'Total participants',
+        claimedCount: 'Confirmés',
+        pendingCount: 'En attente',
+        winnersRevealed: 'Gagnants révélés',
+        winnersTotal: 'Total gagnants',
+        drawOrder: 'Ordre de tirage',
+        hasClaim: 'Réclamée',
+        minNumber: 'Numéro min',
+        maxNumber: 'Numéro max',
+        totalNumbers: 'Total cases',
+        winnersCount: 'Nombre gagnants',
+        claimDurationSeconds: 'Durée de claim',
+        onePerUser: 'Un seul par utilisateur',
+        drawMode: 'Mode de tirage',
+        showUsernames: 'Afficher pseudos',
+        duration: 'Durée totale'
       };
       return translations[key] || key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
     }
@@ -769,9 +764,9 @@
       document.getElementById('grid-link').href = `/event/${activeEvent.id}`;
       
       const statusLabels = {
-        'open': '🟢 Ouvert — Les viewers participent',
-        'drawing': '🎰 Révélation — Clique pour découvrir les gagnants !',
-        'completed': '✓ Terminé'
+        'open': 'Ouvert : les viewers participent',
+        'drawing': 'Révélation : clique sur les cases pour trouver les gagnants',
+        'completed': 'Terminé'
       };
       document.getElementById('event-status').textContent = statusLabels[activeEvent.status] || activeEvent.status;
       
@@ -801,30 +796,31 @@
       if (activeEvent.status === 'open') {
         container.innerHTML = `
           <button class="btn btn-warning" style="width:100%" onclick="stopClaims()">
-            🛑 Fermer les participations
+            <iconify-icon icon="solar:lock-linear" aria-hidden="true"></iconify-icon>Fermer les participations
           </button>
           <p class="text-muted mt-2" style="font-size: 0.8rem;">
-            Ensuite tu pourras révéler les cases gagnantes !
+            Tu pourras ensuite révéler les cases gagnantes.
           </p>
         `;
       } else if (activeEvent.status === 'drawing') {
         const showingSecrets = document.getElementById('grid')?.classList.contains('show-secrets');
         container.innerHTML = `
           <div style="text-align: center; margin-bottom: 16px;">
-            <div style="font-size: 3rem;">🎰</div>
             <p><strong>${activeEvent.winnersRevealed || 0}</strong> / ${activeEvent.winnersTotal || 0} gagnants révélés</p>
           </div>
           <button class="btn ${showingSecrets ? 'btn-accent' : 'btn-secondary'}" style="width:100%; margin-bottom: 8px;" onclick="toggleSecrets()">
-            ${showingSecrets ? '🙈 Masquer les gagnants' : '🎯 Afficher les gagnants'}
+            ${showingSecrets
+              ? '<iconify-icon icon="solar:eye-closed-linear" aria-hidden="true"></iconify-icon>Masquer les gagnants'
+              : '<iconify-icon icon="solar:eye-linear" aria-hidden="true"></iconify-icon>Afficher les gagnants'}
           </button>
           <button class="btn btn-success" style="width:100%" onclick="finishEvent()">
-            ✓ Terminer l'événement
+            Terminer l'événement
           </button>
           <button class="btn btn-secondary mt-2" style="width:100%" onclick="reopenClaims()">
-            ↩ Rouvrir
+            <iconify-icon icon="solar:lock-unlocked-linear" aria-hidden="true"></iconify-icon>Rouvrir les participations
           </button>
           <button class="btn btn-warning mt-2" style="width:100%" onclick="regenerateWinners()">
-            🔀 Recalculer les gagnants
+            Recalculer les gagnants
           </button>
           <p class="text-muted mt-2" style="font-size: 0.75rem;">
             Ferme toutes les cases et recalcule les gagnants (garde les participants)
@@ -833,11 +829,10 @@
       } else {
         container.innerHTML = `
           <div style="text-align: center; margin-bottom: 16px;">
-            <div style="font-size: 3rem;">🎉</div>
-            <p>Terminé !</p>
+            <p>Événement terminé</p>
           </div>
           <button class="btn btn-primary" style="width:100%" onclick="showCreateModal()">
-            Nouvel événement
+            <iconify-icon icon="solar:add-circle-linear" aria-hidden="true"></iconify-icon>Nouvel événement
           </button>
         `;
       }
@@ -877,7 +872,7 @@
         
         html += `
           <div class="${classes}" ${onclick} data-number="${cell.number}">
-            ${canRevoke ? `<button class="revoke-btn" onclick="event.stopPropagation(); revokeClaim(${cell.number}, '${(cell.twitchName || '').replace(/'/g, "\\'")}');" title="Révoquer">×</button>` : ''}
+            ${canRevoke ? `<button class="revoke-btn" onclick="event.stopPropagation(); revokeClaim(${cell.number}, '${(cell.twitchName || '').replace(/'/g, "\\'")}');" title="Révoquer" aria-label="Révoquer la participation">×</button>` : ''}
             ${cell.revealed && cell.isWinner ? `<span style="position:absolute;top:2px;right:4px;font-size:0.7rem;">🏆</span>` : ''}
             <span class="bingo-cell-number">${cell.number}</span>
             ${cell.twitchName ? `<span class="bingo-cell-user">${cell.twitchName}</span>` : ''}
@@ -934,23 +929,13 @@
         await loadGrid();
         await refreshEvent();
       } catch (err) {
-        Toastify({
-          text: `❌ Erreur: ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--danger)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toastError(err);
       }
     }
 
     async function revokeClaim(number, twitchName) {
       const displayName = twitchName || `Case #${number}`;
-      if (!await Dialog.danger(`Révoquer la participation de <strong>${displayName}</strong> ?`, 'Révoquer', '🗑️')) return;
+      if (!await Dialog.danger(`Révoquer la participation de <strong>${displayName}</strong>&nbsp;?`, 'Révoquer')) return;
       
       try {
         const response = await fetch(`/api/admin/events/${activeEvent.id}/claims/${number}`, { method: 'DELETE' });
@@ -959,24 +944,12 @@
           throw new Error(error.error || 'Erreur lors de la révocation');
         }
         
-        Toastify({
-          text: `✅ Participation révoquée`,
-          duration: 2000,
-          gravity: "top",
-          position: "right",
-          style: { background: "var(--success)", borderRadius: "12px", padding: "12px 20px" }
-        }).showToast();
-        
+        toast('Participation révoquée', 'success', 2000);
+
         await loadGrid();
         await refreshEvent();
       } catch (err) {
-        Toastify({
-          text: `❌ ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: { background: "var(--danger)", borderRadius: "12px", padding: "16px" }
-        }).showToast();
+        toastError(err);
       }
     }
 
@@ -987,15 +960,13 @@
       if (result.isWinner) {
         popup.classList.add('winner');
         popup.innerHTML = `
-          <div style="font-size: 4rem; margin-bottom: 16px;">🎉</div>
           <div style="font-size: 2.5rem; font-weight: 700;">#${result.number}</div>
-          <div style="font-size: 1.5rem; margin-top: 8px;">GAGNANT !</div>
+          <div style="font-size: 1.5rem; margin-top: 8px;">Gagnant</div>
           ${result.twitchName ? `<div style="margin-top: 12px; font-size: 1.2rem;">${result.twitchName}</div>` : '<div style="margin-top: 12px; opacity: 0.7;">Non réclamé</div>'}
         `;
       } else {
         popup.classList.add('loser');
         popup.innerHTML = `
-          <div style="font-size: 3rem; margin-bottom: 16px;">😔</div>
           <div style="font-size: 2rem; font-weight: 600;">#${result.number}</div>
           <div style="margin-top: 8px;">Pas gagnant</div>
         `;
@@ -1015,7 +986,7 @@
       section.classList.remove('hidden');
       list.innerHTML = winners.map(w => `
         <div class="winner-badge">
-          #${w.number} ${w.twitch_name ? `— ${w.twitch_name}` : '(non réclamé)'}
+          #${w.number} ${w.twitch_name ? `– ${w.twitch_name}` : '(non réclamé)'}
         </div>
       `).join('');
     }
@@ -1037,7 +1008,7 @@
             <div class="claim-item-number">${c.number}</div>
             <div class="claim-item-user">${c.twitch_name}</div>
             <span class="claim-item-status ${c.status}">${c.status === 'pending' ? 'En attente' : c.status === 'claimed' ? 'Confirmé' : 'Expiré'}</span>
-            ${canRegenerate ? `<button onclick="regenerateClaimLink('${c.twitch_id}', '${c.twitch_name}')" style="padding: 4px 8px; font-size: 0.75rem; background: var(--accent-primary); color: white; border: none; border-radius: 4px; cursor: pointer; margin-left: 8px;" title="Régénérer le lien">🔄</button>` : ''}
+            ${canRegenerate ? `<button onclick="regenerateClaimLink('${c.twitch_id}', '${c.twitch_name}')" style="padding: 4px 8px; font-size: 0.75rem; white-space: nowrap; background: var(--accent-primary); color: white; border: none; border-radius: 4px; cursor: pointer; margin-left: 8px;" title="Régénérer le lien de claim">Nouveau lien</button>` : ''}
           </div>
         `;
         }).join('');
@@ -1046,79 +1017,39 @@
 
     // Actions API
     async function stopClaims() {
-      if (!await Dialog.confirm('Fermer les participations ?', '🛑')) return;
+      if (!await Dialog.confirm('Fermer les participations ?')) return;
       try {
         const r = await fetch(`/api/admin/events/${activeEvent.id}/stop-claims`, { method: 'POST' });
         if (!r.ok) throw new Error((await r.json()).error);
         await loadActiveEvent();
       } catch (err) {
-        Toastify({
-          text: `❌ Erreur: ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--danger)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toastError(err);
       }
     }
 
     async function reopenClaims() {
-      if (!await Dialog.confirm('Rouvrir les participations ?', '↩️')) return;
+      if (!await Dialog.confirm('Rouvrir les participations ?')) return;
       try {
         const r = await fetch(`/api/admin/events/${activeEvent.id}/reopen`, { method: 'POST' });
         if (!r.ok) throw new Error((await r.json()).error);
         await loadActiveEvent();
       } catch (err) {
-        Toastify({
-          text: `❌ Erreur: ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--danger)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toastError(err);
       }
     }
 
     async function regenerateWinners() {
-      if (!await Dialog.danger('Recalculer les cases gagnantes ?<br><br><span style="font-size: 0.9rem;">Cela va fermer toutes les cases révélées et générer de nouveaux numéros gagnants. Les participants sont conservés.</span>', 'Recalculer', '🔀')) return;
+      if (!await Dialog.danger('Recalculer les cases gagnantes&nbsp;?<br><br><span style="font-size: 0.9rem;">Les cases révélées se referment et de nouveaux numéros gagnants sont tirés. Les participants sont conservés.</span>', 'Recalculer')) return;
       try {
         const r = await fetch(`/api/admin/events/${activeEvent.id}/regenerate-winners`, { method: 'POST' });
         if (!r.ok) throw new Error((await r.json()).error);
         
-        Toastify({
-          text: '✅ Cases gagnantes recalculées !',
-          duration: 3000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--success)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toast('Cases gagnantes recalculées', 'success');
         
         await loadGrid();
         await refreshEvent();
       } catch (err) {
-        Toastify({
-          text: `❌ Erreur: ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--danger)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toastError(err);
       }
     }
 
@@ -1129,23 +1060,13 @@
     }
 
     async function finishEvent() {
-      if (!await Dialog.confirm('Terminer l\'événement ?', '✅')) return;
+      if (!await Dialog.confirm('Terminer l\'événement ?')) return;
       try {
         const r = await fetch(`/api/admin/events/${activeEvent.id}/finish`, { method: 'POST' });
         if (!r.ok) throw new Error((await r.json()).error);
         await loadActiveEvent();
       } catch (err) {
-        Toastify({
-          text: `❌ Erreur: ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--danger)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toastError(err);
       }
     }
 
@@ -1164,12 +1085,12 @@
           if (response.status === 403 && errorData.error === 'NOT_AFFILIATE') {
             const statusDiv = document.getElementById('rewards-status');
             statusDiv.innerHTML = `
-              <div style="padding: 16px; background: rgba(255, 184, 0, 0.15); border: 2px solid var(--warning); border-radius: 12px; color: var(--text-primary);">
-                <div style="font-weight: 600; margin-bottom: 8px; color: var(--warning);">⚠️ Accès aux récompenses non disponible</div>
+              <div style="padding: 16px; background: rgba(255, 184, 0, 0.1); border: 1px solid var(--border); border-radius: 12px; color: var(--text-primary);">
+                <div style="font-weight: 600; margin-bottom: 8px; color: var(--warning);">Récompenses de chaîne indisponibles</div>
                 <div style="font-size: 0.85rem; line-height: 1.6; color: var(--text-primary);">
                   Tu dois être <strong>Twitch Affiliate</strong> ou <strong>Partner</strong> pour créer des récompenses de points de chaîne.
                   <br><br>
-                  <strong style="color: var(--text-primary);">Conditions pour devenir Affiliate :</strong>
+                  <strong style="color: var(--text-primary);">Conditions pour devenir Affiliate&nbsp;:</strong>
                   <ul style="margin: 8px 0 0 20px; padding: 0; color: var(--text-secondary);">
                     <li>50 followers minimum</li>
                     <li>500 minutes de diffusion (30 derniers jours)</li>
@@ -1177,7 +1098,7 @@
                     <li>3 viewers moyens (30 derniers jours)</li>
                   </ul>
                   <br>
-                  <strong style="color: var(--text-primary);">En attendant :</strong> Tu peux utiliser la section "🧪 Simulation" pour tester le système !
+                  <strong style="color: var(--text-primary);">En attendant&nbsp;:</strong> la section «&nbsp;Simulation&nbsp;» permet de tester une participation.
                 </div>
               </div>
             `;
@@ -1185,7 +1106,7 @@
             return;
           }
           
-          throw new Error(errorData.message || 'Erreur chargement récompenses');
+          throw new Error(errorData.message || 'impossible de charger les récompenses Twitch');
         }
         
         const data = await response.json();
@@ -1197,8 +1118,8 @@
       } catch (err) {
         const statusDiv = document.getElementById('rewards-status');
         statusDiv.innerHTML = `
-          <div style="padding: 12px; background: rgba(255, 71, 71, 0.15); border: 2px solid var(--danger); border-radius: 12px; color: var(--text-primary);">
-            <strong style="color: var(--danger);">Erreur :</strong> <span style="color: var(--text-primary);">${err.message}</span>
+          <div style="padding: 12px; background: rgba(255, 71, 71, 0.1); border: 1px solid var(--border); border-radius: 12px; color: var(--text-primary);">
+            <strong style="color: var(--danger);">Erreur&nbsp;:</strong> <span style="color: var(--text-primary);">${err.message}</span>
           </div>
         `;
         document.getElementById('rewards-list').classList.add('hidden');
@@ -1220,24 +1141,24 @@
         const isEnabled = reward.is_enabled;
         
         return `
-          <div class="reward-item" style="
+          <div class="reward-item ${isLinked ? 'linked' : ''}" style="
             padding: 12px;
             margin-bottom: 8px;
-            border: 2px solid ${isLinked ? 'var(--success)' : 'var(--border-color)'};
-            border-radius: var(--radius);
+            border: 2px solid ${isLinked ? 'var(--success)' : 'var(--border)'};
+            border-radius: var(--radius-md);
             background: ${isLinked ? 'rgba(0,245,147,0.1)' : 'var(--bg-secondary)'};
             cursor: pointer;
-            transition: all 0.2s;
-          " onclick="linkReward('${reward.id}')" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
-            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 4px;">
-              <div style="flex: 1;">
-                <div style="font-weight: 600; font-size: 0.95rem; color: ${isLinked ? 'var(--success)' : 'var(--text-primary)'};">
-                  ${reward.title} ${isLinked ? '✓' : ''}
+          " onclick="linkReward('${reward.id}')">
+            <div style="display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 4px;">
+              <div style="flex: 1; min-width: 0;">
+                <div style="font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; color: ${isLinked ? 'var(--success)' : 'var(--text-primary)'};">
+                  ${reward.title}
                 </div>
                 <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px;">
                   ${reward.cost} points
                 </div>
               </div>
+              ${isLinked ? '<span style="font-size: 0.7rem; color: var(--success);">Liée</span>' : ''}
               ${!isEnabled ? '<span style="font-size: 0.7rem; color: var(--danger);">Désactivée</span>' : ''}
             </div>
             ${reward.prompt ? `<div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 4px;">${reward.prompt}</div>` : ''}
@@ -1249,7 +1170,7 @@
     }
 
     async function linkReward(rewardId) {
-      if (!await Dialog.confirm('Lier cette récompense au bingo ?', '🔗')) return;
+      if (!await Dialog.confirm('Lier cette récompense au bingo ?')) return;
       
       try {
         const response = await fetch('/api/admin/rewards/link', {
@@ -1274,29 +1195,9 @@
           console.warn('EventSub déjà connecté ou erreur:', err);
         }
         
-        Toastify({
-          text: '✅ Récompense liée avec succès !',
-          duration: 3000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--success)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toast('Récompense liée', 'success');
       } catch (err) {
-        Toastify({
-          text: `❌ Erreur: ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--danger)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toastError(err);
       }
     }
 
@@ -1307,13 +1208,13 @@
         const reward = rewardsList.find(r => r.id === linkedRewardId);
         statusDiv.innerHTML = `
           <div style="color: var(--success); font-weight: 600;">
-            ✓ Récompense liée: ${reward ? reward.title : 'ID: ' + linkedRewardId}
+            Récompense liée&nbsp;: ${reward ? reward.title : 'ID&nbsp;: ' + linkedRewardId}
           </div>
         `;
       } else {
         statusDiv.innerHTML = `
           <div style="color: var(--warning);">
-            ⚠ Aucune récompense liée
+            Aucune récompense liée
           </div>
         `;
       }
@@ -1370,17 +1271,7 @@
         document.getElementById('expiration-field').style.display = 'block';
         await loadActiveEvent();
       } catch (err) {
-        Toastify({
-          text: `❌ Erreur: ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--danger)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toastError(err);
       }
     }
 
@@ -1402,7 +1293,7 @@
         const result = await r.json();
         if (!r.ok) throw new Error(result.error);
         
-        resultEl.innerHTML = `<div style="padding: 12px; background: rgba(0,245,147,0.1); border-radius: 8px;"><strong>#${result.number}</strong> → <a href="${result.claimUrl}" target="_blank">Claim</a></div>`;
+        resultEl.innerHTML = `<div style="padding: 12px; background: rgba(0,245,147,0.1); border-radius: 8px;">Numéro <strong>${result.number}</strong> attribué. <a href="${result.claimUrl}" target="_blank">Ouvrir le lien de claim</a></div>`;
         await loadGrid();
         await loadClaims();
         await refreshEvent();
@@ -1412,7 +1303,7 @@
     }
 
     async function regenerateClaimLink(twitchId, twitchName) {
-      if (!await Dialog.confirm(`Régénérer le lien de claim pour <strong>${twitchName}</strong> ?`, '🔄')) return;
+      if (!await Dialog.confirm(`Régénérer le lien de claim pour <strong>${twitchName}</strong>&nbsp;?`)) return;
       
       try {
         const response = await fetch(`/api/admin/events/${activeEvent.id}/claims/regenerate`, {
@@ -1436,7 +1327,7 @@
         const claimUrl = result.claimUrl;
         const expiresMin = Math.floor(result.expiresIn / 60);
         
-        Dialog.show('🔗', `
+        Dialog.show(`
           <div style="margin-bottom: 16px;">
             <strong>Lien régénéré pour ${twitchName}</strong>
           </div>
@@ -1445,25 +1336,15 @@
               style="flex: 1; padding: 10px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 0.85rem; min-width: 0;"
               onclick="this.select()">
           </div>
-          <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px;">⏰ Expire dans ${expiresMin} minutes</div>
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px;">Expire dans ${expiresMin} minutes</div>
         `, `
-          <button class="btn btn-primary" onclick="navigator.clipboard.writeText('${claimUrl}'); Dialog.close(true); Toastify({text: '✅ Lien copié !', duration: 2000, gravity: 'top', position: 'right', style: {background: 'var(--success)', borderRadius: '12px', padding: '12px 20px'}}).showToast();">
-            📋 Copier le lien
+          <button class="btn btn-primary" onclick="navigator.clipboard.writeText('${claimUrl}'); Dialog.close(true); toast('Lien copié', 'success', 2000);">
+            <iconify-icon icon="solar:copy-linear" aria-hidden="true"></iconify-icon>Copier le lien
           </button>
           <button class="btn btn-secondary" onclick="Dialog.close(false)">Fermer</button>
         `);
       } catch (err) {
-        Toastify({
-          text: `❌ Erreur: ${err.message}`,
-          duration: 4000,
-          gravity: "top",
-          position: "right",
-          style: {
-            background: "var(--danger)",
-            borderRadius: "12px",
-            padding: "16px"
-          }
-        }).showToast();
+        toastError(err);
       }
     }
 
@@ -1484,19 +1365,21 @@
       const container = document.getElementById('history-list');
 
       if (historyEvents.length === 0) {
-        container.innerHTML = '<p class="text-muted text-center">Aucun</p>';
+        container.innerHTML = '<p class="text-muted text-center">Aucun événement</p>';
         return;
       }
 
+      const statusLabels = { open: 'Ouvert', drawing: 'Révélation', completed: 'Terminé' };
       const rows = historyEvents.map(evt => ({
         ...evt,
+        status_label: statusLabels[evt.status] || evt.status,
         date_label: new Date(evt.created_at * 1000).toLocaleDateString('fr-FR', {
           day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
         })
       }));
 
       const table = applyTableState(rows, {
-        searchFields: ['name', 'status', 'date_label'],
+        searchFields: ['name', 'status', 'status_label', 'date_label'],
         sorters: { recent: (a, b) => b.created_at - a.created_at },
         defaultSort: 'recent',
         perPage: 15
@@ -1513,16 +1396,16 @@
             <strong>${evt.name}</strong>
             <p class="text-muted" style="font-size: 0.85rem;">${evt.date_label}</p>
           </div>
-          <span class="history-status ${evt.status}">${evt.status}</span>
+          <span class="history-status ${evt.status}">${evt.status_label}</span>
         </div>
       `).join('') + (table.pageCount > 1 ? `
         <div class="pagination">
-          <span class="pagination-info">Page ${table.page} sur ${table.pageCount} — ${table.filtered} événement${table.filtered > 1 ? 's' : ''}</span>
+          <span class="pagination-info">Page ${table.page} sur ${table.pageCount} – ${table.filtered} événement${table.filtered > 1 ? 's' : ''}</span>
           <div class="pagination-controls">
             <button class="btn btn-secondary btn-sm" ${table.page <= 1 ? 'disabled' : ''}
-                    onclick="UrlState.set({ page: ${table.page - 1} })">← Précédent</button>
+                    onclick="UrlState.set({ page: ${table.page - 1} })">Précédent</button>
             <button class="btn btn-secondary btn-sm" ${table.page >= table.pageCount ? 'disabled' : ''}
-                    onclick="UrlState.set({ page: ${table.page + 1} })">Suivant →</button>
+                    onclick="UrlState.set({ page: ${table.page + 1} })">Suivant</button>
           </div>
         </div>
       ` : '');
@@ -1542,7 +1425,7 @@
         const activities = await activitiesRes.json();
         
         const createdDate = new Date(event.created_at * 1000).toLocaleString('fr-FR');
-        const closedDate = event.closed_at ? new Date(event.closed_at * 1000).toLocaleString('fr-FR') : '-';
+        const closedDate = event.closed_at ? new Date(event.closed_at * 1000).toLocaleString('fr-FR') : '–';
         
         // Stocker les activités pour la modale de détails
         window.historyActivities = activities;
@@ -1550,9 +1433,9 @@
         document.getElementById('history-modal-title').textContent = event.name;
         document.getElementById('history-modal-content').innerHTML = `
           <div style="display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border);">
-            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; border-bottom: 2px solid var(--accent-primary);" onclick="showHistoryTab('info', this)">📊 Infos</button>
-            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; opacity: 0.7;" onclick="showHistoryTab('participants', this)">👥 Participants (${claims.length})</button>
-            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; opacity: 0.7;" onclick="showHistoryTab('activities', this)">📋 Activités</button>
+            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; border-bottom: 2px solid var(--accent-primary);" onclick="showHistoryTab('info', this)">Infos</button>
+            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; opacity: 0.7;" onclick="showHistoryTab('participants', this)">Participants (${claims.length})</button>
+            <button class="btn btn-secondary" style="border-radius: 8px 8px 0 0; opacity: 0.7;" onclick="showHistoryTab('activities', this)">Activités</button>
           </div>
           
           <div id="history-tab-info">
@@ -1560,7 +1443,7 @@
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                 <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
                   <div class="text-muted" style="font-size: 0.8rem;">Grille</div>
-                  <div style="font-size: 1.1rem; font-weight: 600;">${event.min_number} - ${event.max_number}</div>
+                  <div style="font-size: 1.1rem; font-weight: 600;">${event.min_number} à ${event.max_number}</div>
                 </div>
                 <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
                   <div class="text-muted" style="font-size: 0.8rem;">Gagnants prévus</div>
@@ -1576,7 +1459,7 @@
                 </div>
               </div>
               <div style="margin-top: 8px;">
-                <div class="text-muted" style="margin-bottom: 8px;">🏆 Gagnants révélés:</div>
+                <div class="text-muted" style="margin-bottom: 8px;">Gagnants révélés</div>
                 <div class="winners-list">
                   ${winners.length > 0 ? winners.map(w => `<div class="winner-badge">#${w.number} ${w.twitch_name || '(non réclamé)'}</div>`).join('') : '<span class="text-muted">Aucun révélé</span>'}
                 </div>
@@ -1592,7 +1475,7 @@
                     <strong>${c.twitch_name}</strong>
                     <span style="color: var(--text-muted); margin-left: 8px;">#${c.number}</span>
                   </div>
-                  <span class="claim-item-status ${c.status}" style="font-size: 0.8rem;">${c.status === 'claimed' ? '✅ Confirmé' : c.status === 'pending' ? '⏳ En attente' : '❌ Expiré'}</span>
+                  <span class="claim-item-status ${c.status}" style="font-size: 0.8rem;">${c.status === 'claimed' ? 'Confirmé' : c.status === 'pending' ? 'En attente' : 'Expiré'}</span>
                 </div>
               `).join('') : '<p class="text-muted">Aucun participant</p>'}
             </div>
@@ -1608,7 +1491,7 @@
                     ${a.subtitle ? `<div style="font-size: 0.8rem; color: var(--text-secondary);">${a.subtitle}</div>` : ''}
                     <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
                       ${a.timeStr}
-                      ${a.hasDetails ? ' • <span style="color: var(--accent-secondary);">📋</span>' : ''}
+                      ${a.hasDetails ? ' • <span style="color: var(--accent-secondary);">Voir les détails</span>' : ''}
                     </div>
                   </div>
                 </div>
@@ -1617,7 +1500,7 @@
           </div>
         `;
         document.getElementById('history-modal').classList.add('active');
-      } catch (err) { Dialog.error('Une erreur est survenue'); }
+      } catch (err) { Dialog.error('Impossible de charger les détails de cet événement.'); }
     }
     
     function showHistoryTab(tabName, btn) {
@@ -1651,33 +1534,33 @@ function showCreateModal() { document.getElementById('create-modal').classList.a
       const uniqueUrl = `${window.location.origin}/event/${activeEvent.id}`;
       const liveUrl = `${window.location.origin}/live/${currentUser.twitchLogin}`;
       
-      Dialog.show('📋', `
+      Dialog.show(`
         <div style="text-align: left;">
-          <h3 style="margin-bottom: 16px; font-size: 1.1rem;">Choisir le type d'URL</h3>
-          
+          <h3 style="margin-bottom: 16px; font-size: 1.1rem;">Copier un lien</h3>
+
           <div style="margin-bottom: 20px;">
-            <div style="font-weight: 600; margin-bottom: 8px; color: var(--accent-primary);">🔗 URL unique (cet événement)</div>
+            <div style="font-weight: 600; margin-bottom: 8px; color: var(--accent-primary);">Lien de cet événement</div>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px;">
-              Lien permanent vers cet événement spécifique (ID: ${activeEvent.id})
+              Lien permanent vers cet événement (ID&nbsp;: ${activeEvent.id})
             </p>
             <div style="display: flex; gap: 8px;">
-              <input type="text" value="${uniqueUrl}" readonly 
-                style="flex: 1; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 0.85rem;"
+              <input type="text" value="${uniqueUrl}" readonly
+                style="flex: 1; min-width: 0; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 0.85rem;"
                 onclick="this.select()">
-              <button class="btn btn-primary btn-sm" onclick="copyUrl('${uniqueUrl}', 'unique')">📋</button>
+              <button class="btn btn-primary btn-sm" onclick="copyUrl('${uniqueUrl}', 'unique')"><iconify-icon icon="solar:copy-linear" aria-hidden="true"></iconify-icon>Copier</button>
             </div>
           </div>
-          
+
           <div style="margin-bottom: 8px;">
-            <div style="font-weight: 600; margin-bottom: 8px; color: var(--success);">🎬 URL Stream (événement actif)</div>
+            <div style="font-weight: 600; margin-bottom: 8px; color: var(--success);">Lien du stream (événement en cours)</div>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px;">
-              Affiche toujours ton événement en cours. Idéal pour OBS !
+              Affiche toujours ton événement en cours, à utiliser comme source dans OBS.
             </p>
             <div style="display: flex; gap: 8px;">
-              <input type="text" value="${liveUrl}" readonly 
-                style="flex: 1; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 0.85rem;"
+              <input type="text" value="${liveUrl}" readonly
+                style="flex: 1; min-width: 0; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); font-size: 0.85rem;"
                 onclick="this.select()">
-              <button class="btn btn-success btn-sm" onclick="copyUrl('${liveUrl}', 'live')">📋</button>
+              <button class="btn btn-success btn-sm" onclick="copyUrl('${liveUrl}', 'live')"><iconify-icon icon="solar:copy-linear" aria-hidden="true"></iconify-icon>Copier</button>
             </div>
           </div>
         </div>
@@ -1689,14 +1572,8 @@ function showCreateModal() { document.getElementById('create-modal').classList.a
     function copyUrl(url, type) {
       navigator.clipboard.writeText(url);
       Dialog.close(true);
-      const label = type === 'live' ? 'URL Stream copiée !' : 'URL unique copiée !';
-      Toastify({
-        text: `✅ ${label}`,
-        duration: 2000,
-        gravity: 'top',
-        position: 'right',
-        style: { background: 'var(--success)', borderRadius: '12px', padding: '12px 20px' }
-      }).showToast();
+      const label = type === 'live' ? 'Lien du stream copié' : "Lien de l'événement copié";
+      toast(label, 'success', 2000);
     }
 
     function connectWebSocket() {
@@ -1711,5 +1588,6 @@ function showCreateModal() { document.getElementById('create-modal').classList.a
     init();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+  <script src="/assets/js/toast.js"></script>
 </body>
 </html>

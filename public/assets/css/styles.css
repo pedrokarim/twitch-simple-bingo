@@ -2,7 +2,7 @@
    TWITCH SIMPLE BINGO - Styles principaux
    ============================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
 
 :root {
   /* Palette inspirée Twitch mais plus audacieuse */
@@ -24,7 +24,7 @@
   
   --text-primary: #efeff1;
   --text-secondary: #adadb8;
-  --text-muted: #636369;
+  --text-muted: #8f8f99;
   
   --border: rgba(255, 255, 255, 0.1);
   --border-accent: rgba(145, 71, 255, 0.5);
@@ -152,7 +152,7 @@ body::before {
   text-decoration: none;
   padding: 8px 16px;
   border-radius: var(--radius-sm);
-  transition: all 0.2s;
+  transition: background-color 0.15s ease, color 0.15s ease;
   font-weight: 500;
 }
 
@@ -219,8 +219,18 @@ body::before {
   border: none;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   text-decoration: none;
+}
+
+/* Icônes Solar Linear (composant iconify-icon) : à la taille du texte, alignées sur la ligne */
+iconify-icon {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  font-size: 1.15em;
+  vertical-align: -0.2em;
+  flex-shrink: 0;
 }
 
 .btn:disabled {
@@ -355,7 +365,7 @@ body::before {
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  transition: all 0.2s;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .form-input:focus {
@@ -422,17 +432,16 @@ body::before {
   background: var(--bg-tertiary);
   border: 2px solid var(--border);
   border-radius: var(--radius-md);
-  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 1.5rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: transform 0.3s ease, border-color 0.15s ease, background-color 0.15s ease;
   position: relative;
   overflow: visible;
 }
 
 .bingo-cell:hover {
-  transform: scale(1.05);
   border-color: var(--border-accent);
 }
 
@@ -496,13 +505,11 @@ body::before {
 }
 
 @keyframes winner-glow {
-  0%, 100% { 
+  0%, 100% {
     box-shadow: 0 0 30px var(--success-glow);
-    transform: scale(1);
   }
-  50% { 
+  50% {
     box-shadow: 0 0 50px var(--success-glow), 0 0 80px var(--success-glow);
-    transform: scale(1.05);
   }
 }
 
@@ -528,14 +535,12 @@ body::before {
 }
 
 .stat-label {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
 }
 
 .stat-value {
-  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 1.5rem;
   font-weight: 600;
 }
@@ -561,22 +566,9 @@ body::before {
   letter-spacing: -1px;
 }
 
-.hero-title span {
-  background: linear-gradient(135deg, var(--accent-primary), var(--success));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
+/* Survoler « Bingo » lance des confettis : le mot ne change pas d'aspect */
 #bingo-word {
-  display: inline-block;
-  transition: transform 0.3s ease, filter 0.3s ease;
   cursor: pointer;
-}
-
-#bingo-word:hover {
-  transform: scale(1.15);
-  filter: brightness(1.2);
 }
 
 .hero-subtitle {
@@ -620,7 +612,7 @@ body::before {
   justify-content: center;
   background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
   border-radius: var(--radius-xl);
-  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 4rem;
   font-weight: 700;
   box-shadow: var(--shadow-lg), var(--shadow-glow);
@@ -646,7 +638,7 @@ body::before {
   border: 1px solid var(--warning);
   border-radius: var(--radius-lg);
   color: var(--warning);
-  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 1.25rem;
   font-weight: 600;
   margin-bottom: 32px;
@@ -713,7 +705,7 @@ body::before {
 }
 
 .claim-item-number {
-  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 1.25rem;
   font-weight: 600;
   width: 48px;
@@ -762,7 +754,7 @@ body::before {
   z-index: 1000;
   opacity: 0;
   visibility: hidden;
-  transition: all 0.3s;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
 }
 
 .modal-overlay.active {
@@ -811,7 +803,7 @@ body::before {
   color: var(--text-secondary);
   cursor: pointer;
   font-size: 1.25rem;
-  transition: all 0.2s;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .modal-close:hover {
@@ -837,7 +829,7 @@ body::before {
   justify-content: center;
   background: linear-gradient(135deg, var(--success), #00c77a);
   border-radius: 50%;
-  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 5rem;
   font-weight: 700;
   color: var(--bg-primary);
@@ -877,17 +869,6 @@ body::before {
   overflow: hidden;
 }
 
-.thanks-gradient-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, var(--accent-primary), var(--success), var(--accent-primary));
-  background-size: 200% 100%;
-  animation: gradient-shift 3s ease infinite;
-}
-
 .thanks-content {
   display: flex;
   flex-direction: column;
@@ -903,22 +884,8 @@ body::before {
   width: 80px;
   height: 80px;
   border-radius: 50%;
-  border: 3px solid var(--accent-primary);
-  box-shadow: 0 0 20px var(--accent-glow);
+  border: 2px solid var(--accent-primary);
   display: block;
-}
-
-.thanks-avatar-ring {
-  position: absolute;
-  top: -2px;
-  left: -2px;
-  right: -2px;
-  bottom: -2px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent-primary), var(--success));
-  opacity: 0.3;
-  z-index: -1;
-  animation: pulse-ring 2s ease-out infinite;
 }
 
 .thanks-text {
@@ -930,10 +897,6 @@ body::before {
   font-weight: 600;
   margin-bottom: 8px;
   line-height: 1.3;
-}
-
-.thanks-name {
-  color: var(--accent-primary);
 }
 
 .thanks-description {
@@ -1225,25 +1188,6 @@ body::before {
   to { transform: rotate(360deg); }
 }
 
-@keyframes gradient-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-
-@keyframes pulse-ring {
-  0% {
-    transform: scale(1);
-    opacity: 0.3;
-  }
-  50% {
-    transform: scale(1.1);
-    opacity: 0.1;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 0.3;
-  }
-}
 
 .loading {
   display: flex;

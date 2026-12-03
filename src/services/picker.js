@@ -857,13 +857,13 @@ export function formatPickerActivity(activity) {
       icon = '🏁';
       message = 'Session terminée';
       subtitle = details?.totalNumbers != null
-        ? `${details.totalNumbers} numéros — ${details.uniqueParticipants} participants`
-          + (details.winningNumber != null ? ` — gagnant #${details.winningNumber} (${details.winnerName})` : '')
+        ? `${details.totalNumbers} numéros, ${details.uniqueParticipants} participants`
+          + (details.winningNumber != null ? `, gagnant #${details.winningNumber} (${details.winnerName})` : '')
         : '';
       break;
     case PickerActivityType.WINNER_DECLARED:
       icon = '👑';
-      message = `Gagnant désigné : #${activity.number} — <strong>${activity.twitch_name}</strong>`;
+      message = `Gagnant désigné : <strong>${activity.twitch_name}</strong> avec le #${activity.number}`;
       subtitle = details?.previousWinner != null ? `Remplace le #${details.previousWinner}` : '';
       break;
     case PickerActivityType.WINNER_CLEARED:

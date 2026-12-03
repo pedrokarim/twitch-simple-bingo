@@ -1,5 +1,5 @@
 /* ============================================
-   PREDICTION WHEEL — scène partagée
+   PREDICTION WHEEL – scène partagée
    Utilisée par l'overlay OBS (variante « overlay ») et par l'aperçu du
    dashboard (variante « panel »). Le markup est injecté par wheel-stage.js.
    ============================================ */
@@ -74,10 +74,8 @@
 .ws-panel .ws-header { width: 100%; padding: 12px 18px 14px; border-radius: 16px; }
 
 .ws-kicker {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 2.4px;
   opacity: 0.85;
 }
 
@@ -383,10 +381,8 @@
 .ws-panel .ws-winners-list { flex-direction: row; flex-wrap: wrap; }
 
 .ws-winners-title {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 2.4px;
   color: var(--ws-gold);
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
 }
@@ -509,10 +505,8 @@
 }
 
 .ws-reveal-kicker {
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 3px;
   color: var(--ws-gold);
   margin-bottom: 8px;
 }

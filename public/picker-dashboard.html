@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Number Picker — Dashboard</title>
+  <title>Number Picker – Dashboard</title>
   <link rel="stylesheet" href="/assets/css/styles.css">
   <link rel="stylesheet" href="/assets/css/components.css">
   <link rel="stylesheet" href="/assets/css/dialog.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/iconify-icon@3.0.5/dist/iconify-icon.min.js"></script>
   <script src="/assets/js/dialog.js"></script>
   <script src="/assets/js/modules.js"></script>
   <script src="/assets/js/url-state.js"></script>
@@ -32,14 +33,20 @@
       padding: 20px;
       margin-bottom: 16px;
     }
-    .panel-title {
-      font-size: 0.8rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1.2px;
-      color: var(--text-muted);
-      margin-bottom: 14px;
+    .settings-head {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+      gap: 4px 16px; margin-bottom: 14px;
     }
+    .settings-head .panel-title { margin-bottom: 0; }
+    .settings-status { min-width: 0; font-size: 0.85rem; color: var(--text-muted); overflow-wrap: anywhere; }
+    .settings-status.is-saved { color: var(--success); }
+    .settings-status.is-error { color: var(--danger); }
+    .settings-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px; align-items: end;
+    }
+    .settings-grid > * { min-width: 0; }
+    .settings-check { min-height: 48px; }
 
     .alert {
       display: flex; gap: 14px; align-items: flex-start;
@@ -47,7 +54,6 @@
       border-radius: var(--radius-lg);
     }
     .alert + .alert { margin-top: 12px; }
-    .alert-icon { font-size: 1.6rem; line-height: 1; }
     .alert-title { font-weight: 700; margin-bottom: 4px; }
     .alert-body { font-size: 0.9rem; color: var(--text-secondary); }
     .alert.warning { background: rgba(255,184,0,0.12); border: 1px solid var(--warning); }
@@ -65,13 +71,13 @@
       position: relative; flex-shrink: 0;
       width: 52px; height: 28px; border-radius: 999px;
       background: var(--bg-tertiary); border: 1px solid var(--border);
-      cursor: pointer; transition: background 0.25s ease, border-color 0.25s ease;
+      cursor: pointer; transition: background 0.18s ease, border-color 0.18s ease;
     }
     .switch::after {
       content: ''; position: absolute; top: 3px; left: 3px;
       width: 20px; height: 20px; border-radius: 50%;
       background: var(--text-secondary);
-      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease;
+      transition: transform 0.18s ease, background 0.18s ease;
     }
     .switch.on { background: var(--accent-primary); border-color: var(--accent-primary); }
     .switch.on::after { transform: translateX(24px); background: #fff; }
@@ -79,8 +85,8 @@
 
     .status-dot { display: inline-flex; align-items: center; gap: 7px; font-size: 0.82rem; font-weight: 600; }
     .status-dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); }
-    .status-dot.ok::before { background: var(--success); box-shadow: 0 0 10px var(--success-glow); }
-    .status-dot.ko::before { background: var(--danger); box-shadow: 0 0 10px var(--danger-glow); }
+    .status-dot.ok::before { background: var(--success); }
+    .status-dot.ko::before { background: var(--danger); }
 
     .numbers-grid {
       display: grid;
@@ -95,16 +101,16 @@
       background: linear-gradient(135deg, rgba(145,71,255,0.22), rgba(145,71,255,0.06));
       border: 1px solid var(--border-accent);
     }
-    .number-cell.fresh { animation: cellIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .number-cell.fresh { animation: cellIn 0.2s ease-out; }
     @keyframes cellIn {
-      from { transform: scale(0.6); opacity: 0; }
+      from { transform: scale(0.85); opacity: 0; }
       to { transform: scale(1); opacity: 1; }
     }
     .number-cell.winner {
       background: linear-gradient(135deg, rgba(0,245,147,0.3), rgba(0,245,147,0.08));
       border-color: var(--success);
-      box-shadow: 0 0 22px var(--success-glow);
     }
+    /* La couronne dit « gagnant » sans compter sur la seule couleur verte */
     .number-cell.winner::before {
       content: '👑'; position: absolute; top: -10px; left: 50%;
       transform: translateX(-50%); font-size: 1rem;
@@ -128,22 +134,17 @@
 
     .activity-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; }
     .activity-row + .activity-row { border-top: 1px solid var(--border); }
-    .activity-icon { font-size: 1.1rem; line-height: 1.3; }
     .activity-message { font-size: 0.88rem; }
     .activity-sub { font-size: 0.76rem; color: var(--text-muted); }
     .activity-time { margin-left: auto; font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
 
-    /* Chaque lien est présenté comme une carte : à quoi il sert, où le coller,
-       et un bouton dont le libellé dit ce qu'il fait. */
-    .link-card {
-      background: var(--bg-tertiary);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 14px;
+    /* Chaque lien du panneau : à quoi il sert, où le coller, et un bouton dont
+       le libellé dit ce qu'il fait. Un trait fin sépare les deux liens. */
+    .link-card + .link-card {
+      margin-top: 16px; padding-top: 16px;
+      border-top: 1px solid var(--border);
     }
-    .link-card + .link-card { margin-top: 12px; }
-    .link-card-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
-    .link-card-icon { font-size: 1.25rem; line-height: 1.2; }
+    .link-card-head { margin-bottom: 10px; }
     .link-card-name { font-weight: 700; font-size: 0.92rem; color: var(--text-primary); }
     .link-card-hint {
       font-size: 0.76rem; color: var(--text-secondary);
@@ -155,8 +156,8 @@
       width: 100%;
       padding: 7px 10px;
       margin-bottom: 10px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
+      font-family: inherit;
+      font-size: 0.78rem;
       color: var(--text-muted);
       background: var(--bg-primary);
       border: 1px solid var(--border);
@@ -191,12 +192,11 @@
       background: linear-gradient(135deg, rgba(0,245,147,0.2), rgba(0,245,147,0.05));
       border: 1px solid var(--success);
     }
-    .winner-card-crown { font-size: 2.4rem; line-height: 1; }
     .winner-card-number { font-size: 2.6rem; font-weight: 900; color: var(--success); line-height: 1; }
     .winner-card-user { font-size: 1.15rem; font-weight: 700; }
     .winner-card-label {
-      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 1.4px; color: var(--text-muted); margin-bottom: 2px;
+      font-size: 0.85rem; font-weight: 600;
+      color: var(--text-muted); margin-bottom: 4px;
     }
 
     /* Modale de désignation du gagnant */
@@ -207,7 +207,7 @@
       background: rgba(0, 0, 0, 0.72);
       backdrop-filter: blur(6px);
       opacity: 0; visibility: hidden;
-      transition: opacity 0.25s ease, visibility 0.25s;
+      transition: opacity 0.2s ease, visibility 0.2s;
     }
     .modal-overlay.active { opacity: 1; visibility: visible; }
 
@@ -219,10 +219,10 @@
       background: var(--bg-secondary);
       border: 1px solid var(--border-accent);
       box-shadow: var(--shadow-lg);
-      transform: scale(0.94) translateY(12px);
-      transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform: translateY(8px);
+      transition: transform 0.2s ease-out;
     }
-    .modal-overlay.active .modal-box { transform: scale(1) translateY(0); }
+    .modal-overlay.active .modal-box { transform: translateY(0); }
 
     .modal-title { font-size: 1.3rem; font-weight: 700; margin-bottom: 4px; }
     .modal-sub { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 18px; }
@@ -243,13 +243,12 @@
       border: 1px solid var(--border);
       color: var(--text-primary);
       font-family: inherit;
-      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .winner-option:hover { transform: translateY(-2px); border-color: var(--border-accent); }
+    .winner-option:hover { border-color: var(--border-accent); }
     .winner-option.selected {
       background: linear-gradient(135deg, rgba(0,245,147,0.25), rgba(0,245,147,0.08));
       border-color: var(--success);
-      box-shadow: 0 0 20px var(--success-glow);
     }
     .winner-option-num { font-size: 1.4rem; font-weight: 800; line-height: 1; }
     /* Hauteur stable quelle que soit la longueur du pseudo */
@@ -295,9 +294,9 @@
     <div id="alerts" style="padding-top: 24px;"></div>
 
     <div class="tabs-bar" data-tabs>
-      <button class="tab-button" data-tab="current">🎯 Collecte en cours</button>
-      <button class="tab-button" data-tab="activities">📋 Activités</button>
-      <button class="tab-button" data-tab="history">📚 Historique</button>
+      <button class="tab-button" data-tab="current">Collecte en cours</button>
+      <button class="tab-button" data-tab="activities">Activités</button>
+      <button class="tab-button" data-tab="history">Historique</button>
     </div>
 
     <!-- Onglet : collecte en cours -->
@@ -342,7 +341,7 @@
             </div>
             <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
               <div class="status-dot" id="eventsub-dot">EventSub : …</div>
-              <button class="btn btn-secondary btn-sm" onclick="reconnectEventSub()">🔄 Relancer EventSub</button>
+              <button class="btn btn-secondary btn-sm" onclick="reconnectEventSub()"><iconify-icon icon="solar:refresh-linear" aria-hidden="true"></iconify-icon>Relancer EventSub</button>
             </div>
           </div>
 
@@ -351,47 +350,43 @@
 
             <div class="link-card">
               <div class="link-card-head">
-                <span class="link-card-icon">🎬</span>
-                <div>
-                  <div class="link-card-name">Overlay pour OBS</div>
-                  <div class="link-card-hint">
-                    Dans OBS : <strong>+ &rarr; Source navigateur</strong>, puis colle ce lien.
-                    Le fond est transparent.
-                  </div>
+                <div class="link-card-name">Overlay pour OBS</div>
+                <div class="link-card-hint">
+                  Dans OBS, ajoute une <strong>Source navigateur</strong> (bouton +)
+                  et colle ce lien. Le fond est transparent.
                 </div>
               </div>
               <input class="link-url" id="url-overlay" readonly aria-label="Lien de l'overlay OBS">
               <div class="link-actions">
                 <button class="btn btn-primary btn-sm link-copy" onclick="copyUrl('url-overlay', this)">
-                  <span class="link-copy-label">📋 Copier le lien</span>
+                  <iconify-icon icon="solar:copy-linear" aria-hidden="true"></iconify-icon>
+                  <span class="link-copy-label">Copier le lien</span>
                 </button>
-                <button class="btn btn-secondary btn-sm" onclick="openUrl('url-overlay')">👁️ Aperçu</button>
+                <button class="btn btn-secondary btn-sm" onclick="openUrl('url-overlay')"><iconify-icon icon="solar:eye-linear" aria-hidden="true"></iconify-icon>Ouvrir</button>
               </div>
             </div>
 
             <div class="link-card">
               <div class="link-card-head">
-                <span class="link-card-icon">🌐</span>
-                <div>
-                  <div class="link-card-name">Page à partager</div>
-                  <div class="link-card-hint">
-                    Même affichage, sur une vraie page web. À donner à ton chat
-                    ou à ouvrir sur un second écran.
-                  </div>
+                <div class="link-card-name">Page à partager</div>
+                <div class="link-card-hint">
+                  Même affichage, sur une vraie page web. À donner à ton chat
+                  ou à ouvrir sur un second écran.
                 </div>
               </div>
               <input class="link-url" id="url-live" readonly aria-label="Lien de la page publique">
               <div class="link-actions">
                 <button class="btn btn-primary btn-sm link-copy" onclick="copyUrl('url-live', this)">
-                  <span class="link-copy-label">📋 Copier le lien</span>
+                  <iconify-icon icon="solar:copy-linear" aria-hidden="true"></iconify-icon>
+                  <span class="link-copy-label">Copier le lien</span>
                 </button>
-                <button class="btn btn-secondary btn-sm" onclick="openUrl('url-live')">👁️ Aperçu</button>
+                <button class="btn btn-secondary btn-sm" onclick="openUrl('url-live')"><iconify-icon icon="solar:eye-linear" aria-hidden="true"></iconify-icon>Ouvrir</button>
               </div>
             </div>
           </div>
 
           <div class="panel">
-            <div class="panel-title">🧪 Simulation</div>
+            <div class="panel-title">Simulation</div>
             <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
               Simule un message de chat sans viewers.
             </p>
@@ -399,7 +394,7 @@
             <input type="number" id="sim-number" class="form-input mb-2" placeholder="Numéro">
             <div style="display: flex; gap: 8px;">
               <button class="btn btn-secondary" style="flex: 1;" onclick="simulate()">Envoyer</button>
-              <button class="btn btn-secondary" onclick="simulateBurst()" title="10 numéros aléatoires">🎲 ×10</button>
+              <button class="btn btn-secondary" onclick="simulateBurst()" title="Envoie 10 numéros tirés au hasard">10 au hasard</button>
             </div>
           </div>
         </div>
@@ -427,10 +422,10 @@
           </div>
           <div style="width: 210px;">
             <select id="history-sort" data-select>
-              <option value="recent" data-icon="🕒">Plus récentes</option>
-              <option value="ancien" data-icon="🕰️">Plus anciennes</option>
-              <option value="participants" data-icon="👥">Plus de participants</option>
-              <option value="numeros" data-icon="🔢">Plus de numéros</option>
+              <option value="recent">Plus récentes</option>
+              <option value="ancien">Plus anciennes</option>
+              <option value="participants">Plus de participants</option>
+              <option value="numeros">Plus de numéros</option>
             </select>
           </div>
         </div>
@@ -445,7 +440,7 @@
   <!-- Modale de désignation du gagnant -->
   <div class="modal-overlay" id="winner-modal">
     <div class="modal-box">
-      <div class="modal-title">👑 Qui gagne ?</div>
+      <div class="modal-title">Désigner le gagnant</div>
       <div class="modal-sub" id="winner-modal-sub">
         Choisis le numéro gagnant. Il sera révélé sur l'overlay et sur la page publique.
       </div>
@@ -458,7 +453,7 @@
 
       <div class="modal-actions">
         <button class="btn btn-secondary modal-actions-spacer" onclick="closeWinnerModal()">Annuler</button>
-        <button class="btn btn-secondary" onclick="pickRandomWinner()">🎲 Au hasard</button>
+        <button class="btn btn-secondary" onclick="pickRandomWinner()">Tirer au hasard</button>
         <button class="btn btn-secondary" onclick="confirmEnd(null)">Clore sans gagnant</button>
         <button class="btn btn-primary" id="winner-confirm" onclick="confirmEnd(selectedWinner)" disabled>
           Désigner et clore
@@ -468,6 +463,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+  <script src="/assets/js/toast.js"></script>
   <script>
     // ============================================
     // ÉTAT
@@ -481,23 +477,13 @@
     let renderedSessionId = null;  // session dont les blocs sont posés à l'écran
     let seenNumbers = new Set();   // numéros déjà affichés : seuls les autres s'animent
     let settingsDirty = false;     // réglages modifiés à la main, pas encore enregistrés
+    let settingsEditSeq = 0;       // compteur de modifications, pour savoir si une saisie a suivi l'envoi
+    let settingsTimer = null;      // enregistrement différé pendant la frappe
+    let settingsQueue = Promise.resolve(); // les enregistrements partent l'un après l'autre
 
     // ============================================
     // OUTILS
     // ============================================
-
-    function toast(text, type = 'info') {
-      const colors = {
-        info: 'var(--accent-primary)',
-        success: 'var(--success)',
-        error: 'var(--danger)',
-        warning: 'var(--warning)'
-      };
-      Toastify({
-        text, duration: 3500, gravity: 'top', position: 'right',
-        style: { background: colors[type] || colors.info, borderRadius: '12px', padding: '16px' }
-      }).showToast();
-    }
 
     function escapeHtml(value) {
       return String(value ?? '')
@@ -506,7 +492,7 @@
     }
 
     function formatDate(unix) {
-      if (!unix) return '—';
+      if (!unix) return '–';
       return new Date(unix * 1000).toLocaleString('fr-FR', {
         day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
       });
@@ -592,7 +578,6 @@
     function renderActivityRow(a) {
       return `
         <div class="activity-row">
-          <span class="activity-icon">${a.icon}</span>
           <div style="min-width: 0;">
             <div class="activity-message">${a.message}</div>
             ${a.subtitle ? `<div class="activity-sub">${escapeHtml(a.subtitle)}</div>` : ''}
@@ -613,7 +598,7 @@
     }
 
     // ============================================
-    // RENDU — ONGLET COLLECTE
+    // RENDU – ONGLET COLLECTE
     // ============================================
 
     function renderAlerts() {
@@ -623,7 +608,6 @@
       if (!status.scopes.ok) {
         alerts.push(`
           <div class="alert warning">
-            <span class="alert-icon">🔑</span>
             <div style="flex: 1;">
               <div class="alert-title">Reconnecte ton compte Twitch</div>
               <div class="alert-body">
@@ -641,7 +625,6 @@
       if (status.scopes.ok && status.announceWinner && !status.chatWriteScopes?.ok) {
         alerts.push(`
           <div class="alert warning">
-            <span class="alert-icon">💬</span>
             <div style="flex: 1;">
               <div class="alert-title">L'annonce du gagnant est en attente d'autorisation</div>
               <div class="alert-body">
@@ -659,12 +642,11 @@
       if (status.enabled && failed.length > 0) {
         alerts.push(`
           <div class="alert danger">
-            <span class="alert-icon">⚠️</span>
             <div style="flex: 1;">
               <div class="alert-title">Certains abonnements EventSub ont échoué</div>
               <div class="alert-body">
                 ${failed.map(([type, message]) =>
-                  `<div><code>${escapeHtml(type)}</code> — ${escapeHtml(message)}</div>`
+                  `<div><code>${escapeHtml(type)}</code> : ${escapeHtml(message)}</div>`
                 ).join('')}
               </div>
             </div>
@@ -707,8 +689,15 @@
     }
 
     function renderUrls() {
-      document.getElementById('url-overlay').value = `${status.baseUrl}/picker/overlay/${status.twitchLogin}`;
-      document.getElementById('url-live').value = `${status.baseUrl}/picker/live/${status.twitchLogin}`;
+      // Le champ coupe une URL longue : l'adresse complète reste lisible en infobulle
+      for (const [id, url] of [
+        ['url-overlay', `${status.baseUrl}/picker/overlay/${status.twitchLogin}`],
+        ['url-live', `${status.baseUrl}/picker/live/${status.twitchLogin}`]
+      ]) {
+        const input = document.getElementById(id);
+        input.value = url;
+        input.title = url;
+      }
     }
 
     /**
@@ -755,8 +744,9 @@
       patchHtml(document.getElementById('session-header'), sessionHeaderHtml());
 
       // Des réglages en cours de saisie ne sont jamais écrasés par l'état serveur
-      if (!settingsDirty && patchHtml(document.getElementById('session-settings'), sessionSettingsHtml())) {
-        Select.enhanceAll();
+      const fields = document.getElementById('settings-fields');
+      if (!settingsDirty && !fields.contains(document.activeElement)) {
+        patchHtml(fields, sessionSettingsHtml());
       }
 
       renderNumbers();
@@ -773,7 +763,13 @@
         <div id="session-stats"></div>
         <div id="session-winner"></div>
         <div class="card mb-4" id="session-header"></div>
-        <div class="card mb-4" id="session-settings"></div>
+        <div class="card mb-4" id="session-settings">
+          <div class="settings-head">
+            <h3 class="panel-title">Réglages de la collecte</h3>
+            <p class="settings-status" id="settings-status" role="status" aria-live="polite"></p>
+          </div>
+          <div id="settings-fields"></div>
+        </div>
         <div class="card" style="padding: 20px;">
           <div class="panel-title" id="numbers-title"></div>
           <p class="text-muted" id="numbers-empty">Personne n'a encore envoyé de numéro.</p>
@@ -787,8 +783,11 @@
       // Les numéros déjà là au premier affichage ne s'animent pas
       seenNumbers = new Set(state.numbers.map(n => n.number));
 
-      document.getElementById('session-settings').addEventListener('input', () => { settingsDirty = true; });
-      document.getElementById('session-settings').addEventListener('change', () => { settingsDirty = true; });
+      // Enregistrement automatique : pendant la frappe on attend une pause, en
+      // quittant un champ (ou en cochant la case) on enregistre tout de suite
+      const fields = document.getElementById('settings-fields');
+      fields.addEventListener('input', () => onSettingsEdit(SETTINGS_DEBOUNCE_MS));
+      fields.addEventListener('change', () => onSettingsEdit(0));
 
       document.getElementById('numbers-grid').addEventListener('click', (event) => {
         const btn = event.target.closest('[data-release]');
@@ -824,7 +823,6 @@
       if (!winner) return '';
       return `
         <div class="winner-card">
-          <span class="winner-card-crown">👑</span>
           <div>
             <div class="winner-card-label">Numéro gagnant</div>
             <div style="display: flex; align-items: baseline; gap: 12px;">
@@ -840,28 +838,28 @@
     function sessionHeaderHtml() {
       const s = state.session;
       const statusLabels = {
-        collecting: '<span class="badge collecting">🟢 Collecte ouverte</span>',
-        locked: '<span class="badge locked">🔒 Verrouillée</span>',
-        ended: '<span class="badge ended">🏁 Terminée</span>'
+        collecting: '<span class="badge collecting">Collecte ouverte</span>',
+        locked: '<span class="badge locked">Verrouillée</span>',
+        ended: '<span class="badge ended">Terminée</span>'
       };
 
       const actions = [];
       if (s.status === 'collecting') {
-        actions.push('<button class="btn btn-warning" onclick="lockSession()">🔒 Verrouiller</button>');
+        actions.push('<button class="btn btn-warning" onclick="lockSession()"><iconify-icon icon="solar:lock-linear" aria-hidden="true"></iconify-icon>Verrouiller</button>');
       }
       if (s.status === 'locked') {
-        actions.push('<button class="btn btn-success" onclick="reopenSession()">🔓 Rouvrir</button>');
+        actions.push('<button class="btn btn-success" onclick="reopenSession()"><iconify-icon icon="solar:lock-unlocked-linear" aria-hidden="true"></iconify-icon>Rouvrir</button>');
       }
       if (s.status !== 'ended') {
-        actions.push('<button class="btn btn-primary" onclick="openWinnerModal()">👑 Terminer et désigner le gagnant</button>');
-        actions.push('<button class="btn btn-danger btn-sm" onclick="clearNumbers()">🗑️ Vider les numéros</button>');
+        actions.push('<button class="btn btn-primary" onclick="openWinnerModal()"><iconify-icon icon="solar:crown-linear" aria-hidden="true"></iconify-icon>Terminer et désigner le gagnant</button>');
+        actions.push('<button class="btn btn-danger btn-sm" onclick="clearNumbers()"><iconify-icon icon="solar:trash-bin-trash-linear" aria-hidden="true"></iconify-icon>Vider les numéros</button>');
       }
 
       return `
         <div class="card-header">
           <div>
             <h2 class="card-title">${escapeHtml(s.predictionTitle || s.name)}</h2>
-            <p class="card-subtitle">${statusLabels[s.status] || s.status} — plage ${s.minNumber}–${s.maxNumber}${s.onePerUser ? ' — 1 numéro par viewer' : ''}</p>
+            <p class="card-subtitle">${statusLabels[s.status] || s.status}<span style="margin-left: 8px;">Numéros de ${s.minNumber} à ${s.maxNumber}${s.onePerUser ? ', un seul par viewer' : ''}</span></p>
           </div>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px;">${actions.join('')}</div>
@@ -871,28 +869,23 @@
     function sessionSettingsHtml() {
       const s = state.session;
       return `
-        <div class="panel-title">Réglages de la collecte</div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end;">
+        <div class="settings-grid">
           <div>
-            <label class="form-label">Nom</label>
-            <input class="form-input" id="set-name" value="${escapeHtml(s.name)}">
+            <label class="form-label" for="set-name">Nom</label>
+            <input class="form-input" id="set-name" value="${escapeHtml(s.name)}" autocomplete="off">
           </div>
           <div>
-            <label class="form-label">Min</label>
-            <input class="form-input" id="set-min" type="number" value="${s.minNumber}">
+            <label class="form-label" for="set-min">Plus petit numéro</label>
+            <input class="form-input" id="set-min" type="number" inputmode="numeric" value="${s.minNumber}">
           </div>
           <div>
-            <label class="form-label">Max</label>
-            <input class="form-input" id="set-max" type="number" value="${s.maxNumber}">
+            <label class="form-label" for="set-max">Plus grand numéro</label>
+            <input class="form-input" id="set-max" type="number" inputmode="numeric" value="${s.maxNumber}">
           </div>
-          <div>
-            <label class="form-label">1 numéro / viewer</label>
-            <select id="set-one-per-user" data-select>
-              <option value="1" data-icon="✅" ${s.onePerUser ? 'selected' : ''}>Oui</option>
-              <option value="0" data-icon="♾️" ${!s.onePerUser ? 'selected' : ''}>Non</option>
-            </select>
-          </div>
-          <button class="btn btn-secondary" onclick="saveSettings()">Enregistrer</button>
+          <label class="form-checkbox settings-check">
+            <input type="checkbox" id="set-one-per-user" ${s.onePerUser ? 'checked' : ''}>
+            <span>Un seul numéro par viewer</span>
+          </label>
         </div>
       `;
     }
@@ -962,7 +955,7 @@
     }
 
     // ============================================
-    // RENDU — ONGLET HISTORIQUE
+    // RENDU – ONGLET HISTORIQUE
     // ============================================
 
     function renderHistory() {
@@ -1010,6 +1003,7 @@
               ${table.total === 0 ? 'Aucune session pour le moment.' : 'Aucun résultat pour cette recherche.'}
             </div>
           ` : `
+            <div class="table-scroll">
             <table class="data-table">
               <thead>
                 <tr>
@@ -1029,24 +1023,25 @@
                     <td>${s.total_numbers}</td>
                     <td>${s.total_participants}</td>
                     <td>${s.winner_twitch_name
-                      ? `👑 <strong>#${s.winning_number}</strong> ${escapeHtml(s.winner_twitch_name)}`
-                      : '<span class="text-muted">—</span>'}</td>
+                      ? `<strong>#${s.winning_number}</strong> ${escapeHtml(s.winner_twitch_name)}`
+                      : '<span class="text-muted">–</span>'}</td>
                     <td>${statusBadges[s.status] || s.status}</td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
+            </div>
           `}
         </div>
 
         ${table.pageCount > 1 ? `
           <div class="pagination">
             <span class="pagination-info">
-              Page ${table.page} sur ${table.pageCount} — ${table.filtered} session${table.filtered > 1 ? 's' : ''}
+              Page ${table.page} sur ${table.pageCount}, ${table.filtered} session${table.filtered > 1 ? 's' : ''}
             </span>
             <div class="pagination-controls">
-              <button class="btn btn-secondary btn-sm" ${table.page <= 1 ? 'disabled' : ''} data-page="${table.page - 1}">← Précédent</button>
-              <button class="btn btn-secondary btn-sm" ${table.page >= table.pageCount ? 'disabled' : ''} data-page="${table.page + 1}">Suivant →</button>
+              <button class="btn btn-secondary btn-sm" ${table.page <= 1 ? 'disabled' : ''} data-page="${table.page - 1}">Précédent</button>
+              <button class="btn btn-secondary btn-sm" ${table.page >= table.pageCount ? 'disabled' : ''} data-page="${table.page + 1}">Suivant</button>
             </div>
           </div>
         ` : ''}
@@ -1076,7 +1071,7 @@
         const entries = [...detail.numbers].sort((a, b) => a.number - b.number);
 
         zone.innerHTML = `
-          <button class="btn btn-secondary btn-sm mb-4" id="back-to-history">← Retour à l'historique</button>
+          <button class="btn btn-secondary btn-sm mb-4" id="back-to-history"><iconify-icon icon="solar:arrow-left-linear" aria-hidden="true"></iconify-icon>Retour à l'historique</button>
 
           <div class="card mb-4">
             <div class="card-header">
@@ -1084,7 +1079,7 @@
                 <h2 class="card-title">${escapeHtml(s.predictionTitle || s.name)}</h2>
                 <p class="card-subtitle">
                   Ouverte le ${escapeHtml(formatDate(s.createdAt))}
-                  ${s.endedAt ? ` — close le ${escapeHtml(formatDate(s.endedAt))}` : ''}
+                  ${s.endedAt ? `, close le ${escapeHtml(formatDate(s.endedAt))}` : ''}
                 </p>
               </div>
               <span class="badge ${s.status}">${
@@ -1095,7 +1090,6 @@
 
           ${winner ? `
             <div class="winner-card">
-              <span class="winner-card-crown">👑</span>
               <div>
                 <div class="winner-card-label">Numéro gagnant</div>
                 <div style="display: flex; align-items: baseline; gap: 12px;">
@@ -1106,7 +1100,6 @@
             </div>
           ` : `
             <div class="alert warning" style="margin: 0 0 16px;">
-              <span class="alert-icon">🤷</span>
               <div>
                 <div class="alert-title">Aucun gagnant désigné</div>
                 <div class="alert-body">Cette session a été close sans désigner de numéro gagnant.</div>
@@ -1243,7 +1236,7 @@
         });
 
         closeWinnerModal();
-        toast(winningNumber ? `👑 Gagnant : #${winningNumber}` : '🏁 Session close sans gagnant', 'success');
+        toast(winningNumber ? `Gagnant désigné : #${winningNumber}` : 'Collecte close sans gagnant', 'success');
 
         if (winningNumber && typeof confetti === 'function') {
           confetti({ particleCount: 140, spread: 80, origin: { y: 0.4 },
@@ -1257,7 +1250,7 @@
         await loadHistory();
         UrlState.set({ tab: 'history', session: sessionId, q: null, page: null });
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
@@ -1267,12 +1260,12 @@
         toast('Gagnant retiré');
         await refreshSession();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
     // ============================================
-    // ACTIONS — MODULE
+    // ACTIONS – MODULE
     // ============================================
 
     async function toggleEnabled() {
@@ -1286,10 +1279,10 @@
           method: 'POST',
           body: JSON.stringify({ enabled: !status.enabled })
         });
-        toast(result.enabled ? '✅ Module activé' : 'Module désactivé', result.enabled ? 'success' : 'info');
+        toast(result.enabled ? 'Module activé' : 'Module désactivé', result.enabled ? 'success' : 'info');
         await loadStatus();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
@@ -1302,10 +1295,10 @@
         status.autoClose = result.autoClose;
         renderSwitches();
         toast(result.autoClose
-          ? '🔒 La prédiction fermera la collecte'
+          ? 'La prédiction fermera la collecte'
           : 'La collecte ne se fermera plus toute seule');
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
@@ -1322,9 +1315,9 @@
         });
         status.announceWinner = result.announceWinner;
         renderSwitches();
-        toast(result.announceWinner ? '💬 Annonce du gagnant activée' : 'Annonce du gagnant désactivée');
+        toast(result.announceWinner ? 'Annonce du gagnant activée' : 'Annonce du gagnant désactivée');
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
@@ -1336,25 +1329,25 @@
         });
         status.autoStart = result.autoStart;
         renderSwitches();
-        toast(result.autoStart ? '✅ Démarrage auto activé' : 'Démarrage auto désactivé');
+        toast(result.autoStart ? 'Démarrage auto activé' : 'Démarrage auto désactivé');
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
     async function reconnectEventSub() {
       try {
         await api('/api/picker/admin/reconnect', { method: 'POST' });
-        toast('🔄 Abonnements relancés', 'success');
+        toast('Abonnements EventSub relancés', 'success');
         // Twitch met un instant à confirmer les subscriptions
         setTimeout(loadStatus, 1200);
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
     // ============================================
-    // ACTIONS — SESSION
+    // ACTIONS – SESSION
     // ============================================
 
     async function startManualSession() {
@@ -1367,30 +1360,30 @@
             maxNumber: status.defaults.maxNumber
           })
         });
-        toast('🚀 Collecte lancée !', 'success');
+        toast('Collecte démarrée', 'success');
         await refreshSession();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
     async function lockSession() {
       try {
         await api(`/api/picker/admin/sessions/${state.session.id}/lock`, { method: 'POST' });
-        toast('🔒 Collecte verrouillée');
+        toast('Collecte verrouillée');
         await refreshSession();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
     async function reopenSession() {
       try {
         await api(`/api/picker/admin/sessions/${state.session.id}/reopen`, { method: 'POST' });
-        toast('🔓 Collecte rouverte', 'success');
+        toast('Collecte rouverte', 'success');
         await refreshSession();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
@@ -1403,10 +1396,10 @@
 
       try {
         const result = await api(`/api/picker/admin/sessions/${state.session.id}/clear`, { method: 'POST' });
-        toast(`🗑️ ${result.removed} numéro${result.removed > 1 ? 's' : ''} libéré${result.removed > 1 ? 's' : ''}`);
+        toast(`${result.removed} numéro${result.removed > 1 ? 's' : ''} libéré${result.removed > 1 ? 's' : ''}`);
         await refreshSession();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
@@ -1419,26 +1412,129 @@
         toast(`Numéro ${number} libéré`);
         await refreshSession();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
+    // ============================================
+    // RÉGLAGES – ENREGISTREMENT AUTOMATIQUE
+    // ============================================
+
+    const SETTINGS_DEBOUNCE_MS = 800;
+
+    /**
+     * Note une modification des réglages et planifie leur enregistrement
+     *
+     * @param {number} delay - attente avant l'envoi, en ms
+     * @returns {void}
+     */
+    function onSettingsEdit(delay) {
+      settingsDirty = true;
+      settingsEditSeq++;
+      clearTimeout(settingsTimer);
+      setSettingsStatus('', '');
+      settingsTimer = setTimeout(() => {
+        settingsQueue = settingsQueue.then(saveSettings);
+      }, delay);
+    }
+
+    /**
+     * @returns {{name: string, minNumber: number, maxNumber: number, onePerUser: boolean}}
+     */
+    function readSettingsForm() {
+      const toInt = (id) => {
+        const raw = document.getElementById(id).value.trim();
+        return raw === '' ? NaN : Number(raw);
+      };
+      return {
+        name: document.getElementById('set-name').value.trim(),
+        minNumber: toInt('set-min'),
+        maxNumber: toInt('set-max'),
+        onePerUser: document.getElementById('set-one-per-user').checked
+      };
+    }
+
+    /**
+     * @param {ReturnType<typeof readSettingsForm>} next
+     * @returns {string|null} la raison du refus, ou null
+     */
+    function validateSettings(next) {
+      if (!next.name) return 'Donne un nom à la collecte.';
+      if (!Number.isInteger(next.minNumber)) return 'Le plus petit numéro doit être un nombre entier.';
+      if (!Number.isInteger(next.maxNumber)) return 'Le plus grand numéro doit être un nombre entier.';
+      if (next.minNumber > next.maxNumber) return 'Le plus petit numéro dépasse le plus grand.';
+      return null;
+    }
+
+    /**
+     * Décrit en mots ce qui change entre la session et le formulaire
+     *
+     * @param {Object} session
+     * @param {ReturnType<typeof readSettingsForm>} next
+     * @returns {string[]}
+     */
+    function describeSettingsChanges(session, next) {
+      const changes = [];
+      if (next.name !== session.name) changes.push(`nom changé en « ${next.name} »`);
+      if (next.minNumber !== session.minNumber || next.maxNumber !== session.maxNumber) {
+        changes.push(`plage ${session.minNumber}–${session.maxNumber} changée en ${next.minNumber}–${next.maxNumber}`);
+      }
+      if (next.onePerUser !== Boolean(session.onePerUser)) {
+        changes.push(next.onePerUser ? 'un seul numéro par viewer' : 'plusieurs numéros par viewer autorisés');
+      }
+      return changes;
+    }
+
+    /**
+     * @param {''|'saving'|'saved'|'error'} kind
+     * @param {string} text
+     * @returns {void}
+     */
+    function setSettingsStatus(kind, text) {
+      const el = document.getElementById('settings-status');
+      if (!el) return;
+      el.className = `settings-status${kind ? ` is-${kind}` : ''}`;
+      el.textContent = text;
+    }
+
     async function saveSettings() {
+      if (!state) return;
+      const sessionId = state.session.id;
+      const seq = settingsEditSeq;
+      const next = readSettingsForm();
+
+      const problem = validateSettings(next);
+      if (problem) {
+        // Le formulaire garde la saisie : on corrige, ça repart tout seul
+        setSettingsStatus('error', `Non enregistré. ${problem}`);
+        return;
+      }
+
+      const changes = describeSettingsChanges(state.session, next);
+      if (changes.length === 0) {
+        if (seq === settingsEditSeq) settingsDirty = false;
+        return;
+      }
+
+      setSettingsStatus('saving', 'Enregistrement…');
       try {
-        await api(`/api/picker/admin/sessions/${state.session.id}`, {
+        const saved = await api(`/api/picker/admin/sessions/${sessionId}`, {
           method: 'PATCH',
-          body: JSON.stringify({
-            name: document.getElementById('set-name').value,
-            minNumber: parseInt(document.getElementById('set-min').value),
-            maxNumber: parseInt(document.getElementById('set-max').value),
-            onePerUser: document.getElementById('set-one-per-user').value === '1'
-          })
+          body: JSON.stringify(next)
         });
-        toast('✅ Réglages enregistrés', 'success');
-        settingsDirty = false;
-        await refreshSession();
+        if (!state || state.session.id !== sessionId) return;
+
+        state = saved;
+        if (seq === settingsEditSeq) {
+          settingsDirty = false;
+          // Le formulaire montre déjà ces valeurs : le réécrire ferait perdre le focus
+          document.getElementById('settings-fields')._renderedHtml = sessionSettingsHtml();
+          const summary = changes.join(', ');
+          setSettingsStatus('saved', `Enregistré : ${summary.charAt(0).toLowerCase()}${summary.slice(1)}.`);
+        }
+        renderSession();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        setSettingsStatus('error', `Non enregistré : ${err.message}`);
       }
     }
 
@@ -1485,7 +1581,7 @@
         state = result.state;
         renderSession();
       } catch (err) {
-        toast(`❌ ${err.message}`, 'error');
+        toast(`Erreur : ${err.message}`, 'error');
       }
     }
 
@@ -1493,7 +1589,7 @@
       const input = document.getElementById(id);
       navigator.clipboard.writeText(input.value)
         .then(() => {
-          toast('Lien copié ✅', 'success');
+          toast('Lien copié', 'success');
           flashCopied(button);
         })
         .catch(() => {
@@ -1514,7 +1610,7 @@
       if (!label || button.classList.contains('copied')) return;
 
       const original = label.textContent;
-      label.textContent = '✓ Copié !';
+      label.textContent = 'Copié';
       button.classList.add('copied');
 
       setTimeout(() => {
@@ -1590,6 +1686,7 @@
     historySort.addEventListener('change', () => {
       UrlState.set({ sort: historySort.value, page: null });
     });
+    Select.enhanceAll();
 
     document.getElementById('winner-search')
       .addEventListener('input', () => renderWinnerOptions());
@@ -1618,7 +1715,7 @@
     loadUser();
     loadStatus().catch(err => {
       console.error(err);
-      toast(`❌ ${err.message}`, 'error');
+      toast(`Erreur : ${err.message}`, 'error');
     });
   </script>
 </body>

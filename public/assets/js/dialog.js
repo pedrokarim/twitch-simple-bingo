@@ -2,16 +2,16 @@
  * Dialog - Système de dialogue personnalisé réutilisable
  * 
  * Usage:
- *   await Dialog.confirm('Message ?', '❓');
- *   await Dialog.alert('Message', '✅');
- *   await Dialog.success('Super !');
- *   await Dialog.error('Oups !');
- *   await Dialog.danger('Supprimer ?', 'Supprimer');
+ *   await Dialog.confirm('Fermer la collecte ?');
+ *   await Dialog.alert('Événement créé.');
+ *   await Dialog.error('Le serveur ne répond pas.');
+ *   await Dialog.danger('Supprimer cet événement ?', 'Supprimer');
+ *
+ * Le message dit seul ce qui se passe : la boîte n'affiche pas d'icône.
  */
 
 const Dialog = {
   overlay: null,
-  iconEl: null,
   messageEl: null,
   buttonsEl: null,
   resolvePromise: null,
@@ -28,7 +28,6 @@ const Dialog = {
       const dialogHTML = `
         <div class="dialog-overlay" id="dialog-overlay">
           <div class="dialog-box">
-            <div class="dialog-icon" id="dialog-icon">❓</div>
             <div class="dialog-message" id="dialog-message"></div>
             <div class="dialog-buttons" id="dialog-buttons"></div>
           </div>
@@ -38,7 +37,6 @@ const Dialog = {
     }
 
     this.overlay = document.getElementById('dialog-overlay');
-    this.iconEl = document.getElementById('dialog-icon');
     this.messageEl = document.getElementById('dialog-message');
     this.buttonsEl = document.getElementById('dialog-buttons');
 
@@ -62,9 +60,8 @@ const Dialog = {
   /**
    * Affiche le dialog
    */
-  show(icon, message, buttons) {
+  show(message, buttons) {
     this.init();
-    this.iconEl.textContent = icon;
     this.messageEl.innerHTML = message;
     this.buttonsEl.innerHTML = buttons;
     this.overlay.classList.add('active');
@@ -90,13 +87,12 @@ const Dialog = {
   /**
    * Alert simple avec bouton OK
    * @param {string} message - Message à afficher
-   * @param {string} icon - Emoji/icône (défaut: ✅)
    * @returns {Promise<boolean>}
    */
-  alert(message, icon = '✅') {
+  alert(message) {
     return new Promise((resolve) => {
       this.resolvePromise = resolve;
-      this.show(icon, message, `
+      this.show(message, `
         <button class="btn btn-primary" onclick="Dialog.close(true)">OK</button>
       `);
     });
@@ -105,13 +101,12 @@ const Dialog = {
   /**
    * Confirmation avec boutons Annuler/Confirmer
    * @param {string} message - Message à afficher
-   * @param {string} icon - Emoji/icône (défaut: ❓)
    * @returns {Promise<boolean>}
    */
-  confirm(message, icon = '❓') {
+  confirm(message) {
     return new Promise((resolve) => {
       this.resolvePromise = resolve;
-      this.show(icon, message, `
+      this.show(message, `
         <button class="btn btn-secondary" onclick="Dialog.close(false)">Annuler</button>
         <button class="btn btn-primary" onclick="Dialog.close(true)">Confirmer</button>
       `);
@@ -122,13 +117,12 @@ const Dialog = {
    * Confirmation d'action dangereuse (bouton rouge)
    * @param {string} message - Message à afficher
    * @param {string} confirmText - Texte du bouton de confirmation (défaut: Confirmer)
-   * @param {string} icon - Emoji/icône (défaut: ⚠️)
    * @returns {Promise<boolean>}
    */
-  danger(message, confirmText = 'Confirmer', icon = '⚠️') {
+  danger(message, confirmText = 'Confirmer') {
     return new Promise((resolve) => {
       this.resolvePromise = resolve;
-      this.show(icon, message, `
+      this.show(message, `
         <button class="btn btn-secondary" onclick="Dialog.close(false)">Annuler</button>
         <button class="btn btn-danger" onclick="Dialog.close(true)">${confirmText}</button>
       `);
@@ -141,7 +135,7 @@ const Dialog = {
    * @returns {Promise<boolean>}
    */
   success(message) {
-    return this.alert(message, '🎉');
+    return this.alert(message);
   },
 
   /**
@@ -150,7 +144,7 @@ const Dialog = {
    * @returns {Promise<boolean>}
    */
   error(message) {
-    return this.alert(message, '❌');
+    return this.alert(message);
   },
 
   /**
@@ -159,7 +153,7 @@ const Dialog = {
    * @returns {Promise<boolean>}
    */
   info(message) {
-    return this.alert(message, 'ℹ️');
+    return this.alert(message);
   },
 
   /**
@@ -168,7 +162,7 @@ const Dialog = {
    * @returns {Promise<boolean>}
    */
   warning(message) {
-    return this.alert(message, '⚠️');
+    return this.alert(message);
   }
 };
 

@@ -17,7 +17,7 @@
       grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
       gap: 10px;
     }
-    .bingo-grid-auto .bingo-cell { aspect-ratio: 1; min-width: 75px; transition: all 0.3s; }
+    .bingo-grid-auto .bingo-cell { aspect-ratio: 1; min-width: 75px; }
     
     /* Case révélée gagnante */
     .bingo-cell.revealed-winner {
@@ -30,7 +30,7 @@
     .bingo-cell.revealed-loser {
       opacity: 0.4;
       background: var(--bg-tertiary) !important;
-      border-color: var(--border-color) !important;
+      border-color: var(--border) !important;
       position: relative;
     }
     .bingo-cell.revealed-loser::after {
@@ -50,8 +50,8 @@
     
     .winners-banner {
       padding: 24px;
-      background: linear-gradient(135deg, rgba(0,245,147,0.2), rgba(0,200,120,0.1));
-      border: 2px solid var(--success);
+      background: rgba(0,245,147,0.08);
+      border: 1px solid var(--border);
       border-radius: var(--radius-lg);
       margin-bottom: 24px;
       text-align: center;
@@ -76,19 +76,20 @@
       margin-bottom: 24px;
       text-align: center;
     }
+    /* L'état se lit dans le texte, sur un fond léger avec un trait fin neutre */
     .status-banner.open {
-      background: linear-gradient(135deg, rgba(0,245,147,0.15), rgba(0,200,120,0.05));
-      border: 2px solid var(--success);
+      background: rgba(0,245,147,0.08);
+      border: 1px solid var(--border);
       color: var(--success);
     }
     .status-banner.drawing {
-      background: linear-gradient(135deg, rgba(145,71,255,0.2), rgba(120,50,200,0.1));
-      border: 2px solid var(--accent-primary);
+      background: rgba(145,71,255,0.1);
+      border: 1px solid var(--border);
       color: var(--accent-primary);
     }
     .status-banner.completed {
-      background: linear-gradient(135deg, rgba(145,71,255,0.1), rgba(100,50,150,0.05));
-      border: 2px solid var(--accent-primary);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
     }
   </style>
 </head>
@@ -107,7 +108,7 @@
 
     <!-- Bannière gagnants -->
     <div id="winners-banner" class="winners-banner hidden">
-      <h2>🎉 Gagnants</h2>
+      <h2>Gagnants</h2>
       <div id="winners-list" class="winners-list"></div>
     </div>
 
@@ -162,7 +163,6 @@
       } catch (err) {
         document.getElementById('grid-container').innerHTML = `
           <div style="text-align: center; padding: 48px; color: var(--text-muted);">
-            <p style="font-size: 1.5rem;">😕</p>
             <p>Événement introuvable</p>
           </div>
         `;
@@ -175,14 +175,14 @@
       
       if (gridData.event.status === 'open') {
         banner.classList.add('open');
-        banner.innerHTML = '🟢 Événement en cours — Les participations sont ouvertes !';
+        banner.innerHTML = 'Événement en cours&nbsp;: les participations sont ouvertes';
       } else if (gridData.event.status === 'drawing') {
         banner.classList.add('drawing');
         const progress = gridData.revealProgress || { revealed: 0, total: 0 };
-        banner.innerHTML = `🎰 Révélation en cours... <strong>${progress.revealed}/${progress.total}</strong> gagnants découverts`;
+        banner.innerHTML = `Révélation en cours&nbsp;: <strong>${progress.revealed}/${progress.total}</strong> gagnants découverts`;
       } else if (gridData.event.status === 'completed') {
         banner.classList.add('completed');
-        banner.innerHTML = '✓ Événement terminé';
+        banner.innerHTML = 'Événement terminé';
       }
     }
 
@@ -222,7 +222,7 @@
       banner.classList.remove('hidden');
       list.innerHTML = winners.map(w => `
         <div class="winner-badge">
-          #${w.number} ${w.twitch_name ? `— ${w.twitch_name}` : ''}
+          #${w.number} ${w.twitch_name ? `– ${w.twitch_name}` : ''}
         </div>
       `).join('');
     }

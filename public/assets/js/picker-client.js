@@ -1,5 +1,5 @@
 /**
- * PickerClient — couche réseau des pages Number Picker
+ * PickerClient – couche réseau des pages Number Picker
  *
  * Charge l'état d'une chaîne, garde un WebSocket ouvert sur la session en cours
  * et un second sur la chaîne (pour être prévenu de l'ouverture d'une session),
@@ -87,7 +87,7 @@ const PickerClient = {
           sessionId = null;
           disconnectSession();
           stage.renderIdle(data.pickerEnabled
-            ? 'Dès que le stream lance une prédiction, envoie ton numéro dans le chat !'
+            ? 'Dès que le stream lance une prédiction, envoie ton numéro dans le chat.'
             : 'Le module n\'est pas encore activé sur cette chaîne.');
           return;
         }
