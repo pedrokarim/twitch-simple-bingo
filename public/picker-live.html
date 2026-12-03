@@ -1,18 +1,18 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-module="picker">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Number Picker – Live</title>
   <link rel="stylesheet" href="/assets/css/picker-overlay.css">
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <link rel="icon" href="/assets/img/favicon-picker.svg" type="image/svg+xml">
   <style>
     /* La page live réutilise l'overlay tel quel, avec un fond et un
        en-tête public par-dessus. Le décor et les bulles sont identiques. */
     body {
       background:
-        radial-gradient(ellipse at 20% 0%, rgba(145, 71, 255, 0.25) 0%, transparent 55%),
+        radial-gradient(ellipse at 20% 0%, rgba(var(--accent-rgb), 0.25) 0%, transparent 55%),
         radial-gradient(ellipse at 80% 100%, rgba(0, 245, 147, 0.12) 0%, transparent 55%),
         #0e0e10;
     }
@@ -36,12 +36,13 @@
     .live-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
     .live-brand-icon {
       display: flex; align-items: center; justify-content: center;
-      width: 36px; height: 36px; border-radius: 10px; font-size: 19px;
-      background: linear-gradient(135deg, #9147ff, #772ce8);
-      box-shadow: 0 0 24px rgba(145, 71, 255, 0.45);
+      width: 36px; height: 36px; border-radius: 10px;
+      background: var(--accent-primary);
+      color: var(--accent-ink);
     }
+    .live-brand-icon .mark { width: 62%; height: 62%; stroke-width: 1.8; }
     .live-brand-text { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.4px; }
-    .live-brand-text span { color: #9147ff; }
+    .live-brand-text span { color: var(--accent-text); }
 
     .live-right { display: flex; align-items: center; gap: 12px; }
     .live-streamer { font-size: 1.05rem; font-weight: 600; }
@@ -60,7 +61,7 @@
       padding: 14px 18px;
       border-radius: 16px;
       background: rgba(10, 8, 20, 0.72);
-      border: 1px solid rgba(145, 71, 255, 0.3);
+      border: 1px solid rgba(var(--accent-rgb), 0.3);
       backdrop-filter: blur(10px);
       font-size: 0.8rem;
       line-height: 1.5;
@@ -81,7 +82,7 @@
   <!-- Barre publique -->
   <div class="live-bar">
     <a href="/" class="live-brand">
-      <div class="live-brand-icon">🎯</div>
+      <div class="live-brand-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-picker"/></svg></div>
       <div class="live-brand-text">Number<span>Picker</span></div>
     </a>
     <div class="live-right">
@@ -111,7 +112,7 @@
 
   <div id="idle">
     <div class="idle-orb">
-      <span class="idle-emoji">🎯</span>
+      <span class="idle-emoji"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-picker"/></svg></span>
       <span class="idle-ring"></span>
       <span class="idle-ring delay"></span>
     </div>

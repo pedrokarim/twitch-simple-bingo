@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-module="bingo">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,7 +16,7 @@
   <script src="/assets/js/modules.js"></script>
   <script src="/assets/js/url-state.js"></script>
   <script src="/assets/js/select.js"></script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <link rel="icon" href="/assets/img/favicon-bingo.svg" type="image/svg+xml">
   <style>
     .dashboard-layout {
       display: grid;
@@ -85,12 +85,14 @@
     
     /* Indicateur secret pour admin (numéro gagnant non révélé) - caché par défaut */
     .bingo-cell.secret-winner::before {
-      content: '🎯';
+      content: '';
       position: absolute;
-      top: 2px;
-      left: 2px;
-      font-size: 0.6rem;
-      opacity: 0.7;
+      top: 5px;
+      left: 5px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-primary);
       display: none; /* Caché par défaut */
     }
     
@@ -172,7 +174,7 @@
     .history-status { padding: 4px 12px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 500; }
     .history-status.open { background: rgba(0,245,147,0.2); color: var(--success); }
     .history-status.drawing { background: rgba(255,184,0,0.2); color: var(--warning); }
-    .history-status.completed { background: rgba(145,71,255,0.2); color: var(--accent-primary); }
+    .history-status.completed { background: rgba(var(--accent-rgb), 0.2); color: var(--accent-text); }
     
     .tabs { display: flex; gap: 8px; padding: 0 24px; margin-top: 16px; border-bottom: 1px solid var(--border); }
     .tab-btn {
@@ -192,7 +194,7 @@
     
     .reveal-banner {
       padding: 20px 24px;
-      background: rgba(145,71,255,0.1);
+      background: rgba(var(--accent-rgb), 0.1);
       border: 1px solid var(--border);
       border-radius: var(--radius-md);
       margin-bottom: 16px;
@@ -247,7 +249,7 @@
     <header class="header">
       <div class="container header-content" style="max-width: none;">
         <a href="/" class="logo">
-          <div class="logo-icon">🎲</div>
+          <div class="logo-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-bingo"/></svg></div>
           <div class="logo-text">Simple<span>Bingo</span></div>
         </a>
         <div id="module-nav"></div>
@@ -270,7 +272,7 @@
     <!-- Tab: Événement actuel -->
     <div id="tab-current" class="tab-panel" data-tab-panel="current">
       <div id="no-event" class="hidden" style="padding: 80px 24px; text-align: center;">
-        <div style="font-size: 5rem; margin-bottom: 24px;">🎲</div>
+        <div style="font-size: 4rem; margin-bottom: 24px; color: var(--accent-text);"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-bingo"/></svg></div>
         <h2 style="margin-bottom: 8px;">Pas d'événement en cours</h2>
         <p class="text-muted mb-6">Crée un nouvel événement bingo</p>
         <button class="btn btn-primary btn-lg" onclick="showCreateModal()"><iconify-icon icon="solar:add-circle-linear" aria-hidden="true"></iconify-icon>Créer un événement</button>
@@ -392,6 +394,7 @@
         <div id="history-list"><div class="loading"><div class="spinner"></div></div></div>
       </div>
     </div>
+    <site-footer></site-footer>
   </div>
 
   <!-- Modal création -->
@@ -573,8 +576,8 @@
                     <div style="font-size: 0.95rem;">${a.message}</div>
                     ${a.subtitle ? `<div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 2px;">${a.subtitle}</div>` : ''}
                     <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
-                      ${a.timeStr}${a.event_name ? ` • <span style="color: var(--accent-primary);">${a.event_name}</span>` : ''}
-                      ${a.hasDetails ? ' • <span style="color: var(--accent-secondary);">Voir les détails</span>' : ''}
+                      ${a.timeStr}${a.event_name ? ` • <span style="color: var(--accent-text);">${a.event_name}</span>` : ''}
+                      ${a.hasDetails ? ' • <span style="color: var(--accent-text);">Voir les détails</span>' : ''}
                     </div>
                   </div>
                 </div>
@@ -630,7 +633,7 @@
         detailsHtml += `
           <div style="padding: 12px; background: var(--bg-tertiary); border-radius: 8px;">
             <div class="text-muted" style="font-size: 0.75rem;">Case concernée</div>
-            <div style="font-size: 1.2rem; font-weight: 600; color: var(--accent-primary);">#${activity.number}</div>
+            <div style="font-size: 1.2rem; font-weight: 600; color: var(--accent-text);">#${activity.number}</div>
           </div>
         `;
       }
@@ -1008,7 +1011,7 @@
             <div class="claim-item-number">${c.number}</div>
             <div class="claim-item-user">${c.twitch_name}</div>
             <span class="claim-item-status ${c.status}">${c.status === 'pending' ? 'En attente' : c.status === 'claimed' ? 'Confirmé' : 'Expiré'}</span>
-            ${canRegenerate ? `<button onclick="regenerateClaimLink('${c.twitch_id}', '${c.twitch_name}')" style="padding: 4px 8px; font-size: 0.75rem; white-space: nowrap; background: var(--accent-primary); color: white; border: none; border-radius: 4px; cursor: pointer; margin-left: 8px;" title="Régénérer le lien de claim">Nouveau lien</button>` : ''}
+            ${canRegenerate ? `<button onclick="regenerateClaimLink('${c.twitch_id}', '${c.twitch_name}')" style="padding: 4px 8px; font-size: 0.75rem; white-space: nowrap; background: var(--accent-primary); color: var(--accent-ink); border: none; border-radius: 4px; cursor: pointer; margin-left: 8px;" title="Régénérer le lien de claim">Nouveau lien</button>` : ''}
           </div>
         `;
         }).join('');
@@ -1491,7 +1494,7 @@
                     ${a.subtitle ? `<div style="font-size: 0.8rem; color: var(--text-secondary);">${a.subtitle}</div>` : ''}
                     <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
                       ${a.timeStr}
-                      ${a.hasDetails ? ' • <span style="color: var(--accent-secondary);">Voir les détails</span>' : ''}
+                      ${a.hasDetails ? ' • <span style="color: var(--accent-text);">Voir les détails</span>' : ''}
                     </div>
                   </div>
                 </div>
@@ -1539,7 +1542,7 @@ function showCreateModal() { document.getElementById('create-modal').classList.a
           <h3 style="margin-bottom: 16px; font-size: 1.1rem;">Copier un lien</h3>
 
           <div style="margin-bottom: 20px;">
-            <div style="font-weight: 600; margin-bottom: 8px; color: var(--accent-primary);">Lien de cet événement</div>
+            <div style="font-weight: 600; margin-bottom: 8px; color: var(--accent-text);">Lien de cet événement</div>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px;">
               Lien permanent vers cet événement (ID&nbsp;: ${activeEvent.id})
             </p>
@@ -1589,5 +1592,6 @@ function showCreateModal() { document.getElementById('create-modal').classList.a
   </script>
   <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
   <script src="/assets/js/toast.js"></script>
+  <script src="/assets/js/site-footer.js"></script>
 </body>
 </html>

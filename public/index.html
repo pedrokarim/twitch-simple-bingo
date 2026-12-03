@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/assets/css/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <link rel="icon" href="/assets/img/favicon-site.svg" type="image/svg+xml">
   <style>
     /* Les trois modules du site */
     .modules-grid {
@@ -25,10 +25,8 @@
       gap: 12px;
     }
 
-    .module-icon {
-      font-size: 2.6rem;
-      line-height: 1;
-    }
+    /* Chaque carte prend la couleur de son module (data-module) */
+    .module-icon { width: 56px; height: 56px; border-radius: 14px; }
 
     .module-title { font-size: 1.35rem; font-weight: 700; }
     .module-desc { font-size: 0.92rem; }
@@ -66,10 +64,41 @@
       width: 40px; height: 40px;
       border-radius: 50%;
       background: var(--accent-primary);
+      color: var(--accent-ink);
       display: flex; align-items: center; justify-content: center;
       font-weight: 700;
     }
     .steps h3 { font-size: 1.1rem; margin-bottom: 2px; }
+
+    /* Les autres projets d'Ascencia : une liste, pas une grille de cartes */
+    .projects-section { padding: 20px 0 40px; max-width: 1100px; margin: 0 auto; }
+    .projects-section h2 { font-size: 1.5rem; margin-bottom: 6px; }
+    .projects-lead { color: var(--text-secondary); margin-bottom: 20px; }
+    .projects-list {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 32px;
+      border-top: 1px solid var(--border);
+    }
+    .projects-list li { border-bottom: 1px solid var(--border); min-width: 0; }
+    .project-link {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 16px;
+      padding: 14px 10px;
+      border-radius: var(--radius-sm);
+      color: inherit;
+      text-decoration: none;
+      transition: background-color 150ms ease;
+    }
+    .project-link:hover { background: var(--bg-secondary); }
+    .project-name { font-weight: 700; color: var(--text-primary); }
+    .project-host { color: var(--text-muted); font-size: 0.85rem; text-align: right; overflow-wrap: anywhere; }
+    .project-desc { grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5; }
+    @media (max-width: 720px) {
+      .projects-list { grid-template-columns: minmax(0, 1fr); }
+    }
   </style>
 </head>
 <body>
@@ -77,7 +106,7 @@
     <header class="header">
       <div class="container header-content flex flex-wrap items-center justify-between gap-3 md:gap-6">
         <a href="/" class="logo flex items-center gap-2 md:gap-3">
-          <div class="logo-icon w-8 h-8 md:w-11 md:h-11 text-lg md:text-2xl">🎲</div>
+          <div class="logo-icon w-8 h-8 md:w-11 md:h-11 text-lg md:text-2xl"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-site"/></svg></div>
           <div class="logo-text text-lg md:text-2xl">Simple<span>Bingo</span></div>
         </a>
         <nav class="nav flex items-center gap-2 md:gap-4 flex-wrap justify-end" id="nav">
@@ -113,8 +142,8 @@
         </p>
 
         <div class="modules-grid">
-          <div class="card module-card">
-            <div class="module-icon">🎲</div>
+          <div class="card module-card" data-module="bingo">
+            <span class="mark-tile module-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-bingo"/></svg></span>
             <h3 class="module-title">Bingo</h3>
             <p class="text-muted module-desc">
               Les viewers dépensent leurs points de chaîne pour recevoir un numéro,
@@ -128,8 +157,8 @@
             <a href="#how-it-works" class="btn btn-secondary" style="width: 100%;">Voir les étapes du Bingo</a>
           </div>
 
-          <div class="card module-card">
-            <div class="module-icon">🎯</div>
+          <div class="card module-card" data-module="picker">
+            <span class="mark-tile module-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-picker"/></svg></span>
             <h3 class="module-title">Number Picker</h3>
             <p class="text-muted module-desc">
               Tu lances une prédiction, la collecte s'ouvre toute seule. Les viewers
@@ -143,8 +172,8 @@
             <a href="#picker-how" class="btn btn-secondary" style="width: 100%;">Voir les étapes du Number Picker</a>
           </div>
 
-          <div class="card module-card">
-            <div class="module-icon">🎡</div>
+          <div class="card module-card" data-module="wheel">
+            <span class="mark-tile module-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-wheel"/></svg></span>
             <h3 class="module-title">Prediction Wheel</h3>
             <p class="text-muted module-desc">
               Chaque prédiction est archivée avec ses parieurs. Une fois terminée,
@@ -160,7 +189,7 @@
         </div>
       </section>
 
-      <section id="how-it-works" style="padding: 60px 0 20px;">
+      <section id="how-it-works" data-module="bingo" style="padding: 60px 0 20px;">
         <div class="card steps-card">
           <h2 class="card-title mb-6">Le Bingo en quatre étapes</h2>
           <ol class="steps">
@@ -192,7 +221,7 @@
         </div>
       </section>
 
-      <section id="picker-how" style="padding: 20px 0 60px;">
+      <section id="picker-how" data-module="picker" style="padding: 20px 0 60px;">
         <div class="card steps-card">
           <h2 class="card-title mb-6">Le Number Picker en quatre étapes</h2>
           <ol class="steps">
@@ -222,6 +251,62 @@
             </li>
           </ol>
         </div>
+      </section>
+
+      <section id="projects" class="projects-section">
+        <h2>Les autres projets d'Ascencia</h2>
+        <p class="projects-lead">Twitch Simple Bingo est un des projets d'Ascencia. Les autres sont en ligne ici.</p>
+        <ul class="projects-list">
+          <li>
+            <a class="project-link" href="https://ascencia.re" target="_blank" rel="noopener noreferrer">
+              <span class="project-name">Ascencia</span>
+              <span class="project-host">ascencia.re</span>
+              <span class="project-desc">Le bot Discord d'Ascencia : modération, niveaux, tickets, musique, concours et un jeu de cartes.</span>
+            </a>
+          </li>
+          <li>
+            <a class="project-link" href="https://just-tools.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <span class="project-name">Just Tools</span>
+              <span class="project-host">just-tools.ascencia.re</span>
+              <span class="project-desc">Douze outils en ligne pour développeurs, sans publicité ni pistage.</span>
+            </a>
+          </li>
+          <li>
+            <a class="project-link" href="https://mcinfo.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <span class="project-name">mcinfo</span>
+              <span class="project-host">mcinfo.ascencia.re</span>
+              <span class="project-desc">Statut, joueurs et skins d'un serveur Minecraft, interrogé directement par son protocole.</span>
+            </a>
+          </li>
+          <li>
+            <a class="project-link" href="https://dna.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <span class="project-name">DNA Interactive</span>
+              <span class="project-host">dna.ascencia.re</span>
+              <span class="project-desc">Cartes interactives et builds de la communauté pour Duet Night Abyss.</span>
+            </a>
+          </li>
+          <li>
+            <a class="project-link" href="https://cma.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <span class="project-name">CardMyAnime</span>
+              <span class="project-host">cma.ascencia.re</span>
+              <span class="project-desc">Cartes de profil anime à partir d'AniList, MyAnimeList ou Nautiljon.</span>
+            </a>
+          </li>
+          <li>
+            <a class="project-link" href="https://sanguine.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <span class="project-name">Sanguine</span>
+              <span class="project-host">sanguine.ascencia.re</span>
+              <span class="project-desc">Un survivor-like à jouer dans le navigateur : trente minutes à tenir.</span>
+            </a>
+          </li>
+          <li>
+            <a class="project-link" href="https://watchme.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <span class="project-name">WatchMe</span>
+              <span class="project-host">watchme.ascencia.re</span>
+              <span class="project-desc">Suivre ses films et séries, les noter et en parler avec la communauté.</span>
+            </a>
+          </li>
+        </ul>
       </section>
 
       <section id="thanks" class="thanks-section py-10 md:py-16">
@@ -257,11 +342,7 @@
       </section>
     </main>
 
-    <footer style="padding: 40px 0; text-align: center; color: var(--text-muted); border-top: 1px solid var(--border); margin-top: auto;">
-      <div class="container">
-        <p>Twitch Simple Bingo</p>
-      </div>
-    </footer>
+    <site-footer></site-footer>
   </div>
 
   <script>
@@ -372,5 +453,6 @@
       clearTimeout(confettiTimeout);
     });
   </script>
+  <script src="/assets/js/site-footer.js"></script>
 </body>
 </html>

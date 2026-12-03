@@ -1,0 +1,102 @@
+/*
+ * Identité du site et de ses modules : couleurs et icônes.
+ *
+ * Une page déclare son module sur <html> : data-module="bingo" | "picker" | "wheel".
+ * Sans attribut, elle prend la couleur du site (violet Twitch). Toutes les
+ * feuilles de style (site, overlays, scènes) lisent les mêmes jetons :
+ *   --accent-primary / --accent-secondary : la couleur du module et sa version sombre
+ *   --accent-rgb / --accent-dark-rgb      : les mêmes en canaux, pour rgba(var(--accent-rgb), 0.15)
+ *   --accent-ink                          : le texte posé sur un fond de la couleur du module
+ *   --accent-text                         : la couleur du module en texte sur fond sombre
+ *
+ * Les canaux rgb plutôt que color-mix() : la Browser Source d'OBS embarque
+ * parfois un Chromium trop ancien pour color-mix().
+ */
+
+:root {
+  /* Couleurs propres à chaque marque, pour les afficher côte à côte (sélecteur, accueil) */
+  --mod-site: #9147ff;
+  --mod-site-text: #b48cff;
+  --mod-bingo: #ff5b45;
+  --mod-bingo-text: #ff7d6b;
+  --mod-picker: #2bb6ff;
+  --mod-picker-text: #5cc8ff;
+  --mod-wheel: #ffb21e;
+  --mod-wheel-text: #ffc14d;
+
+  --accent-primary: #9147ff;
+  --accent-secondary: #772ce8;
+  --accent-rgb: 145, 71, 255;
+  --accent-dark-rgb: 110, 45, 210;
+  --accent-glow: rgba(145, 71, 255, 0.4);
+  --border-accent: rgba(145, 71, 255, 0.5);
+  --accent-ink: #ffffff;
+  --accent-text: #b48cff;
+}
+
+[data-module="bingo"] {
+  --accent-primary: #ff5b45;
+  --accent-secondary: #e8432e;
+  --accent-rgb: 255, 91, 69;
+  --accent-dark-rgb: 214, 58, 38;
+  --accent-glow: rgba(255, 91, 69, 0.35);
+  --border-accent: rgba(255, 91, 69, 0.5);
+  --accent-ink: #1f0a06;
+  --accent-text: #ff7d6b;
+}
+
+[data-module="picker"] {
+  --accent-primary: #2bb6ff;
+  --accent-secondary: #1597e0;
+  --accent-rgb: 43, 182, 255;
+  --accent-dark-rgb: 16, 132, 204;
+  --accent-glow: rgba(43, 182, 255, 0.35);
+  --border-accent: rgba(43, 182, 255, 0.5);
+  --accent-ink: #041824;
+  --accent-text: #5cc8ff;
+}
+
+[data-module="wheel"] {
+  --accent-primary: #ffb21e;
+  --accent-secondary: #f09a00;
+  --accent-rgb: 255, 178, 30;
+  --accent-dark-rgb: 214, 140, 0;
+  --accent-glow: rgba(255, 178, 30, 0.35);
+  --border-accent: rgba(255, 178, 30, 0.5);
+  --accent-ink: #241703;
+  --accent-text: #ffc14d;
+}
+
+/*
+ * Icônes de marque (assets/img/marks.svg) :
+ *   <svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-bingo"/></svg>
+ * Le trait suit la couleur du texte ; .mark-bold épaissit le trait pour les petites tailles.
+ */
+.mark {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.25em;
+}
+
+.mark-bold { stroke-width: 2; }
+
+/* Tuile de logo : l'icône dans l'encre du module, sur sa couleur pleine */
+.mark-tile {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent-primary);
+  color: var(--accent-ink);
+}
+
+.mark-tile .mark { width: 60%; height: 60%; stroke-width: 1.8; }

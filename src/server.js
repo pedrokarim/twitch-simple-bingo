@@ -229,6 +229,15 @@ app.get('/wheel/overlay/:twitchLogin', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'wheel-overlay.html'));
 });
 
+// ---- Pages légales ----
+
+const LEGAL_PAGES = new Set(['notice', 'privacy', 'terms']);
+
+app.get('/legal/:page', (req, res, next) => {
+  if (!LEGAL_PAGES.has(req.params.page)) return next();
+  res.sendFile(path.join(__dirname, '..', 'public', 'legal', `${req.params.page}.html`));
+});
+
 // Page d'accueil
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));

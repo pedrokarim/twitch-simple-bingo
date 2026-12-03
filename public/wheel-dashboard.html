@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-module="wheel">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,7 +17,7 @@
   <script src="/assets/js/url-state.js"></script>
   <script src="/assets/js/select.js"></script>
   <script src="/assets/js/wheel-stage.js"></script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎡</text></svg>">
+  <link rel="icon" href="/assets/img/favicon-wheel.svg" type="image/svg+xml">
   <style>
     .wheel-layout {
       display: grid;
@@ -48,7 +48,7 @@
     .alert-body { font-size: 0.9rem; color: var(--text-secondary); }
     .alert.warning { background: rgba(255,184,0,0.12); border: 1px solid var(--warning); }
     .alert.danger { background: rgba(255,71,71,0.12); border: 1px solid var(--danger); }
-    .alert.info { background: rgba(145,71,255,0.1); border: 1px solid var(--border-accent); }
+    .alert.info { background: rgba(var(--accent-rgb), 0.1); border: 1px solid var(--border-accent); }
 
     .switch-row {
       display: flex; align-items: center; justify-content: space-between;
@@ -83,7 +83,7 @@
     .url-row .form-input { font-size: 0.8rem; }
 
     .empty-state { padding: 48px 24px; text-align: center; }
-    .empty-icon { font-size: 4rem; margin-bottom: 20px; }
+    .empty-icon { font-size: 3.2rem; margin-bottom: 20px; color: var(--accent-text); }
 
     .badge.canceled { background: rgba(255, 71, 71, 0.15); color: var(--danger); }
 
@@ -199,12 +199,12 @@
       flex: 1; padding: 6px 12px; border: none; border-radius: 999px;
       background: none; color: var(--text-secondary); font-family: inherit; font-weight: 600; font-size: 0.82rem; cursor: pointer;
     }
-    .segmented button.active { background: var(--accent-primary); color: #fff; }
+    .segmented button.active { background: var(--accent-primary); color: var(--accent-ink); }
 
     .coverage {
       font-size: 0.8rem; color: var(--text-secondary); line-height: 1.5;
       padding: 10px 12px; border-radius: var(--radius-md);
-      background: rgba(145, 71, 255, 0.08); border: 1px dashed var(--border-accent);
+      background: rgba(var(--accent-rgb), 0.08); border: 1px dashed var(--border-accent);
       margin-bottom: 14px;
     }
     .coverage code { color: var(--text-primary); }
@@ -232,7 +232,7 @@
     .stage-box {
       padding: 12px 16px 20px; border-radius: var(--radius-lg);
       background:
-        radial-gradient(ellipse at 20% 0%, rgba(145, 71, 255, 0.22) 0%, transparent 60%),
+        radial-gradient(ellipse at 20% 0%, rgba(var(--accent-rgb), 0.22) 0%, transparent 60%),
         radial-gradient(ellipse at 80% 100%, rgba(0, 245, 147, 0.08) 0%, transparent 55%),
         #12121a;
       border: 1px solid var(--border);
@@ -248,7 +248,7 @@
     <header class="header">
       <div class="container header-content" style="max-width: none;">
         <a href="/" class="logo">
-          <div class="logo-icon">🎡</div>
+          <div class="logo-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-wheel"/></svg></div>
           <div class="logo-text">Prediction<span>Wheel</span></div>
         </a>
         <div id="module-nav"></div>
@@ -369,6 +369,7 @@
         </div>
       </div>
     </div>
+    <site-footer></site-footer>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
@@ -708,7 +709,7 @@
       if (predictions.length === 0) {
         zone.innerHTML = `
           <div class="card empty-state">
-            <div class="empty-icon">🎡</div>
+            <div class="empty-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-wheel"/></svg></div>
             <h2 style="margin-bottom: 8px;">Aucune prédiction pour le moment</h2>
             <p class="text-muted mb-6" style="max-width: 520px; margin-left: auto; margin-right: auto;">
               ${status.enabled
@@ -1748,5 +1749,6 @@
         toast(err.message, 'error');
       });
   </script>
+  <script src="/assets/js/site-footer.js"></script>
 </body>
 </html>

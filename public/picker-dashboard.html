@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-module="picker">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,7 +15,7 @@
   <script src="/assets/js/modules.js"></script>
   <script src="/assets/js/url-state.js"></script>
   <script src="/assets/js/select.js"></script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <link rel="icon" href="/assets/img/favicon-picker.svg" type="image/svg+xml">
   <style>
     .picker-layout {
       display: grid;
@@ -98,7 +98,7 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       min-height: 70px; padding: 10px 6px;
       border-radius: var(--radius-md);
-      background: linear-gradient(135deg, rgba(145,71,255,0.22), rgba(145,71,255,0.06));
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.06));
       border: 1px solid var(--border-accent);
     }
     .number-cell.fresh { animation: cellIn 0.2s ease-out; }
@@ -115,7 +115,7 @@
       content: '👑'; position: absolute; top: -10px; left: 50%;
       transform: translateX(-50%); font-size: 1rem;
     }
-    .number-cell-value { font-size: 1.45rem; font-weight: 800; color: var(--accent-primary); line-height: 1; }
+    .number-cell-value { font-size: 1.45rem; font-weight: 800; color: var(--accent-text); line-height: 1; }
     .number-cell.winner .number-cell-value { color: var(--success); }
     .number-cell-user {
       font-size: 0.7rem; font-weight: 600; color: var(--text-secondary);
@@ -182,7 +182,7 @@
     }
 
     .empty-state { padding: 48px 24px; text-align: center; }
-    .empty-icon { font-size: 4rem; margin-bottom: 20px; }
+    .empty-icon { font-size: 3.2rem; margin-bottom: 20px; color: var(--accent-text); }
 
     /* Bandeau gagnant du récap backoffice */
     .winner-card {
@@ -277,7 +277,7 @@
     <header class="header">
       <div class="container header-content" style="max-width: none;">
         <a href="/" class="logo">
-          <div class="logo-icon">🎯</div>
+          <div class="logo-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-picker"/></svg></div>
           <div class="logo-text">Number<span>Picker</span></div>
         </a>
         <div id="module-nav"></div>
@@ -435,6 +435,7 @@
         </div>
       </div>
     </div>
+    <site-footer></site-footer>
   </div>
 
   <!-- Modale de désignation du gagnant -->
@@ -724,7 +725,7 @@
         renderedSessionId = null;
         patchHtml(zone, `
           <div class="empty-state">
-            <div class="empty-icon">🎯</div>
+            <div class="empty-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-picker"/></svg></div>
             <h2 style="margin-bottom: 8px;">Aucune collecte en cours</h2>
             <p class="text-muted mb-6">
               ${status.enabled
@@ -1718,5 +1719,6 @@
       toast(`Erreur : ${err.message}`, 'error');
     });
   </script>
+  <script src="/assets/js/site-footer.js"></script>
 </body>
 </html>

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confidentialité – Twitch Simple Bingo</title>
+  <meta name="description" content="Les données que Twitch Simple Bingo reçoit de Twitch, ce qu'il en fait, combien de temps il les garde et comment exercer tes droits.">
+  <link rel="icon" href="/assets/img/favicon-site.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/styles.css">
+  <link rel="stylesheet" href="/assets/css/legal.css">
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="container header-content">
+        <a href="/" class="logo">
+          <div class="logo-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-site"/></svg></div>
+          <div class="logo-text">Simple<span>Bingo</span></div>
+        </a>
+        <a href="/" class="btn btn-secondary btn-sm">Retour à l'accueil</a>
+      </div>
+    </header>
+
+    <main class="legal-main">
+      <nav class="legal-switch" data-legal-switch aria-label="Pages légales"></nav>
+
+      <div class="legal-head">
+        <h1>Politique de confidentialité</h1>
+        <p class="legal-updated">Mise à jour le 3 décembre 2026</p>
+        <p class="legal-intro">
+          Twitch Simple Bingo reçoit de Twitch le nom des streamers qui connectent leur chaîne et celui
+          des viewers qui participent à leurs tirages. Cette page dit ce qui est enregistré, pourquoi,
+          pour combien de temps, et comment le faire effacer. Pas de publicité, pas de mesure d'audience,
+          pas de cookie de pistage.
+        </p>
+      </div>
+
+      <div class="legal-layout">
+        <nav class="legal-toc" data-legal-toc aria-label="Sommaire"></nav>
+
+        <article class="legal-body">
+          <section id="controller">
+            <h2>Responsable du traitement</h2>
+            <p>
+              Ascencia, structure informelle représentée par Ahmed Karim (PedroKarim), qui édite le site à
+              titre personnel et non professionnel. Pour toute question sur tes données :
+              <a href="mailto:contact@ascencia.re">contact@ascencia.re</a>.
+            </p>
+          </section>
+
+          <section id="streamers">
+            <h2>Si tu connectes ta chaîne</h2>
+            <p>En te connectant avec Twitch, tu autorises le site à enregistrer :</p>
+            <ul>
+              <li>ton identifiant Twitch, ton nom d'utilisateur, ton nom d'affichage et l'adresse de ta photo de profil ;</li>
+              <li>
+                les jetons d'accès que Twitch délivre (accès et renouvellement), gardés sur le serveur pour
+                que le site agisse sur ta chaîne pendant tes lives. Ils ne sont jamais envoyés à ton
+                navigateur ;
+              </li>
+              <li>
+                les réglages de tes modules, tes événements de Bingo, tes collectes du Number Picker, tes
+                prédictions et tes roues, leurs tirages et leur journal d'activité.
+              </li>
+            </ul>
+
+            <h3>Les autorisations demandées à Twitch</h3>
+            <ul>
+              <li><code>channel:read:redemptions</code> : voir quand un viewer utilise la récompense du Bingo.</li>
+              <li><code>channel:manage:redemptions</code> : créer cette récompense, puis valider ou rembourser chaque utilisation.</li>
+              <li><code>user:manage:whispers</code> : envoyer au viewer, en message privé, son numéro et son lien de confirmation.</li>
+              <li><code>channel:read:predictions</code> : savoir quand une prédiction commence, se verrouille et se termine, et qui a parié.</li>
+              <li><code>user:read:chat</code> : lire le chat pour repérer les numéros et les commandes <code>!pari</code>.</li>
+              <li><code>user:write:chat</code> : annoncer le gagnant du Number Picker dans le chat.</li>
+            </ul>
+            <p>
+              Tu peux retirer ces autorisations à tout moment dans les paramètres de Twitch, rubrique
+              Connexions. Les jetons cessent alors de fonctionner tout de suite.
+            </p>
+          </section>
+
+          <section id="viewers">
+            <h2>Si tu participes sur une chaîne</h2>
+            <p>
+              Quand tu utilises la récompense du Bingo, envoies un numéro dans le chat pendant une collecte
+              ou paries sur une prédiction suivie par la Prediction Wheel, Twitch transmet au site :
+            </p>
+            <ul>
+              <li>ton identifiant Twitch, ton nom d'utilisateur et ton nom d'affichage ;</li>
+              <li>
+                ce que tu as joué : ton numéro et sa confirmation, l'issue choisie, les points de chaîne
+                engagés et gagnés sur une prédiction, et le résultat des tirages.
+              </li>
+            </ul>
+            <p>
+              Pendant qu'un module qui lit le chat est actif, le serveur reçoit les messages du chat de la
+              chaîne. Il n'en garde que le numéro ou le pari reconnu, avec ton nom. <strong>Le texte des
+              messages n'est pas enregistré.</strong>
+            </p>
+            <p>
+              Ton nom peut apparaître à l'écran du live et sur les pages publiques de la chaîne (grille,
+              page live), à côté de ton numéro ou de ta victoire. Sur la grille du Bingo, le streamer peut
+              choisir de masquer les noms.
+            </p>
+          </section>
+
+          <section id="visitors">
+            <h2>Pour tout visiteur</h2>
+            <ul>
+              <li>
+                <strong>Un seul cookie</strong>, <code>session</code>, posé quand un streamer se connecte. Il
+                garde la connexion ouverte 24 heures, n'est pas lisible par les scripts de la page et ne sert
+                à rien d'autre. Étant nécessaire au service, il ne demande pas de consentement.
+              </li>
+              <li>
+                Le réglage du son de la Prediction Wheel est gardé dans ton navigateur
+                (<code>wheel-sound</code>) et n'est jamais envoyé au serveur.
+              </li>
+              <li>
+                Le serveur web note, pour chaque requête, l'adresse IP, la date, la page demandée et le
+                navigateur. Ces journaux servent à la sécurité et au diagnostic, et sont effacés au bout de
+                14 jours.
+              </li>
+            </ul>
+          </section>
+
+          <section id="purposes">
+            <h2>Pourquoi et sur quelle base</h2>
+            <ul>
+              <li>
+                <strong>Faire fonctionner les modules pour le streamer</strong> (connexion, récompenses,
+                collectes, tirages, historique) : exécution du service demandé en connectant ta chaîne.
+              </li>
+              <li>
+                <strong>Enregistrer la participation des viewers</strong> et afficher les gagnants :
+                intérêt légitime à faire fonctionner le jeu auquel le viewer a choisi de participer.
+              </li>
+              <li>
+                <strong>Journaux du serveur</strong> : intérêt légitime à protéger le site contre les abus
+                et à corriger les pannes.
+              </li>
+            </ul>
+            <p>Aucune donnée n'est revendue ni utilisée pour de la publicité.</p>
+          </section>
+
+          <section id="retention">
+            <h2>Combien de temps</h2>
+            <ul>
+              <li>Cookie de session : 24 heures.</li>
+              <li>Jetons Twitch : tant que ta chaîne est connectée, ou jusqu'à ce que tu retires l'accès dans Twitch.</li>
+              <li>
+                Compte du streamer, historiques et noms des participants : tant que le compte du streamer
+                existe, pour qu'il retrouve ses tirages passés. Le streamer peut vider une collecte du
+                Number Picker et supprimer une prédiction de la Prediction Wheel depuis son tableau de bord.
+                Le reste est effacé sur demande.
+              </li>
+              <li>Journaux du serveur web : 14 jours.</li>
+            </ul>
+          </section>
+
+          <section id="recipients">
+            <h2>Qui y a accès</h2>
+            <p>
+              Seul Ascencia accède à la base de données. Elle est hébergée par Contabo, sur un serveur
+              situé en France. Les actions faites pour le streamer (récompenses, messages privés, annonces
+              dans le chat) passent par Twitch, qui les traite selon
+              <a href="https://www.twitch.tv/p/fr-fr/legal/privacy-notice/" target="_blank" rel="noopener noreferrer">sa propre politique de confidentialité</a>.
+            </p>
+            <p>
+              Pour s'afficher, les pages chargent quelques fichiers depuis des services tiers, qui reçoivent
+              ton adresse IP comme pour toute ressource web :
+            </p>
+            <ul>
+              <li>jsDelivr : Tailwind CSS, Toastify, canvas-confetti et le composant d'icônes ;</li>
+              <li>cdnjs, de Cloudflare : Animate.css ;</li>
+              <li>l'API Iconify : le dessin des icônes ;</li>
+              <li>le CDN de Twitch : les photos de profil.</li>
+            </ul>
+            <p>La police d'écriture est servie par le site lui-même.</p>
+          </section>
+
+          <section id="rights">
+            <h2>Tes droits</h2>
+            <p>
+              Tu peux demander à consulter tes données, les corriger, les effacer, en recevoir une copie,
+              t'opposer à leur traitement ou le faire limiter. Écris à
+              <a href="mailto:contact@ascencia.re">contact@ascencia.re</a> en indiquant ton nom
+              d'utilisateur Twitch et ce que tu demandes. Nous répondons sous un mois.
+            </p>
+            <p>
+              Un viewer peut aussi s'adresser au streamer de la chaîne, qui gère les participations à ses tirages.
+            </p>
+          </section>
+
+          <section id="security">
+            <h2>Sécurité</h2>
+            <ul>
+              <li>Tout passe en HTTPS.</li>
+              <li>Le cookie de session n'est pas accessible aux scripts de la page et ne circule qu'en HTTPS.</li>
+              <li>Les jetons Twitch restent sur le serveur, dont l'accès est limité à l'éditeur.</li>
+            </ul>
+          </section>
+
+          <section id="complaint">
+            <h2>Réclamation</h2>
+            <p>
+              Si tu estimes, après nous avoir écrit, que tes droits ne sont pas respectés, tu peux
+              <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener noreferrer">déposer une réclamation auprès de la CNIL</a>.
+            </p>
+          </section>
+        </article>
+      </div>
+    </main>
+
+    <site-footer></site-footer>
+  </div>
+
+  <script src="/assets/js/legal.js"></script>
+  <script src="/assets/js/site-footer.js"></script>
+</body>
+</html>

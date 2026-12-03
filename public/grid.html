@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-module="bingo">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Grille Bingo</title>
   <link rel="stylesheet" href="/assets/css/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <link rel="icon" href="/assets/img/favicon-bingo.svg" type="image/svg+xml">
   <style>
     body { background: var(--bg-primary); }
     .grid-page { min-height: 100vh; padding: 24px; }
@@ -83,9 +83,9 @@
       color: var(--success);
     }
     .status-banner.drawing {
-      background: rgba(145,71,255,0.1);
+      background: rgba(var(--accent-rgb), 0.1);
       border: 1px solid var(--border);
-      color: var(--accent-primary);
+      color: var(--accent-text);
     }
     .status-banner.completed {
       background: var(--bg-secondary);
@@ -97,7 +97,7 @@
   <div class="grid-page">
     <div class="grid-header">
       <a href="/" class="logo">
-        <div class="logo-icon">🎲</div>
+        <div class="logo-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-bingo"/></svg></div>
         <div class="logo-text">Simple<span>Bingo</span></div>
       </a>
       <div id="event-name" style="font-size: 1.25rem; font-weight: 600;"></div>
@@ -135,6 +135,7 @@
     <div id="grid-container">
       <div style="padding: 48px; text-align: center;"><div class="spinner"></div></div>
     </div>
+    <site-footer></site-footer>
   </div>
 
   <script>
@@ -260,5 +261,6 @@
 
     init();
   </script>
+  <script src="/assets/js/site-footer.js"></script>
 </body>
 </html>

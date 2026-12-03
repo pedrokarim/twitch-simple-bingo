@@ -4,10 +4,11 @@
    dashboard (variante « panel »). Le markup est injecté par wheel-stage.js.
    ============================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap');
+@import url('/assets/css/fonts.css');
+@import url('/assets/css/identity.css');
 
 .ws-root {
-  --ws-accent: #9147ff;
+  --ws-accent: var(--accent-primary);
   --ws-gold: #ffd24a;
   --ws-gold-deep: #ffb800;
   --ws-success: #00f593;
@@ -67,9 +68,12 @@
   padding: 14px 28px 16px;
   border-radius: 20px;
   text-align: center;
-  background: linear-gradient(135deg, rgba(145, 71, 255, 0.94), rgba(110, 45, 210, 0.9));
-  box-shadow: 0 12px 40px rgba(145, 71, 255, 0.35);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.96), rgba(var(--accent-dark-rgb), 0.94));
+  color: var(--accent-ink);
+  box-shadow: 0 12px 40px rgba(var(--accent-rgb), 0.35);
 }
+
+.ws-header .ws-chip { background: rgba(255, 255, 255, 0.32); }
 
 .ws-panel .ws-header { width: 100%; padding: 12px 18px 14px; border-radius: 16px; }
 
@@ -107,6 +111,7 @@
 
 .ws-chip-outcome {
   background: var(--chip-color, var(--ws-accent));
+  color: #fff;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
@@ -148,10 +153,10 @@
   border-radius: 50%;
   background:
     radial-gradient(circle, transparent 60%, rgba(0, 0, 0, 0.35) 61%, transparent 64%),
-    conic-gradient(from 0deg, #2b1656, #5a31a8, #2b1656, #5a31a8, #2b1656, #5a31a8, #2b1656);
+    conic-gradient(from 0deg, #2e1f06, #5c3f0c, #2e1f06, #5c3f0c, #2e1f06, #5c3f0c, #2e1f06);
   box-shadow:
     0 0 0 3px rgba(255, 210, 74, 0.55),
-    0 0 70px rgba(145, 71, 255, 0.5),
+    0 0 70px rgba(var(--accent-rgb), 0.5),
     0 24px 60px rgba(0, 0, 0, 0.55),
     inset 0 0 24px rgba(0, 0, 0, 0.65);
 }
@@ -222,8 +227,7 @@
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), inset 0 -4px 10px rgba(0, 0, 0, 0.3);
 }
 
-.ws-hub span { font-size: calc(var(--wheel-size) * 0.07); line-height: 1; }
-.ws-panel .ws-hub span { font-size: 28px; }
+.ws-hub .mark { width: 60%; height: 60%; color: #1a0f00; stroke-width: 2; }
 
 .ws-pointer {
   position: absolute;
@@ -266,10 +270,10 @@
   width: min(620px, 86%);
   padding: 18px;
   border-radius: 28px;
-  background: linear-gradient(180deg, #3a1f73, #1e1040);
+  background: linear-gradient(180deg, #3d2a0a, #1e1405);
   box-shadow:
     0 0 0 3px rgba(255, 210, 74, 0.55),
-    0 0 70px rgba(145, 71, 255, 0.45),
+    0 0 70px rgba(var(--accent-rgb), 0.45),
     0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
@@ -280,7 +284,7 @@
   height: var(--slot-h);
   overflow: hidden;
   border-radius: 16px;
-  background: linear-gradient(180deg, #0c0818, #1a1233 50%, #0c0818);
+  background: linear-gradient(180deg, #0d0a05, #1f180b 50%, #0d0a05);
   box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8);
   /* Les pseudos s'estompent en haut et en bas, comme sur un vrai rouleau */
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
@@ -351,7 +355,7 @@
   padding: 18px 32px;
   border-radius: 18px;
   background: var(--ws-glass);
-  border: 1px solid rgba(145, 71, 255, 0.45);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
   font-size: clamp(16px, 2.4vh, 24px);
   font-weight: 700;
   text-align: center;

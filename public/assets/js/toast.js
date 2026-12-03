@@ -7,11 +7,12 @@
  *   toastError(err);   // « Erreur : <message> »
  */
 
+/** Fond et texte de chaque type : un texte sombre sur les fonds clairs (vert, or, bleu, corail). */
 const TOAST_COLORS = {
-  info: 'var(--accent-primary)',
-  success: 'var(--success)',
-  error: 'var(--danger)',
-  warning: 'var(--warning)'
+  info: { background: 'var(--accent-primary)', color: 'var(--accent-ink)' },
+  success: { background: 'var(--success)', color: '#00261a' },
+  error: { background: 'var(--danger)', color: '#ffffff' },
+  warning: { background: 'var(--warning)', color: '#241703' }
 };
 
 /**
@@ -23,7 +24,7 @@ const TOAST_COLORS = {
 function toast(text, type = 'info', duration = 3500) {
   Toastify({
     text, duration, gravity: 'top', position: 'right',
-    style: { background: TOAST_COLORS[type] || TOAST_COLORS.info, borderRadius: '12px', padding: '16px' }
+    style: { ...(TOAST_COLORS[type] || TOAST_COLORS.info), borderRadius: '12px', padding: '16px', fontWeight: '600' }
   }).showToast();
 }
 

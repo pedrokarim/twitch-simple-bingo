@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-module="bingo">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Confirmer ton numéro – Bingo</title>
   <link rel="stylesheet" href="/assets/css/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <link rel="icon" href="/assets/img/favicon-bingo.svg" type="image/svg+xml">
 </head>
 <body>
   <div class="claim-container">
@@ -16,6 +16,8 @@
       </div>
     </div>
   </div>
+
+  <site-footer></site-footer>
 
   <script>
     const token = window.location.pathname.split('/').pop();
@@ -186,6 +188,7 @@
 
     init();
   </script>
+  <script src="/assets/js/site-footer.js"></script>
 </body>
 </html>
 

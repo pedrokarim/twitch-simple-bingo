@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!--
+    Icônes de marque du site, sur une grille de 24 sans trait imposé :
+    la page fixe fill, stroke et stroke-width (classe .mark de identity.css).
+  -->
+
+  <!-- Site : une boule de bingo, son étiquette ronde et le numéro 1 -->
+  <symbol id="mark-site" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.75"/>
+    <circle cx="12" cy="12" r="4.6"/>
+    <path d="M10.85 10.4 12.3 9.35V14.65"/>
+  </symbol>
+
+  <!-- Bingo : un carton 3 × 3 et une diagonale tamponnée, la ligne gagnante -->
+  <symbol id="mark-bingo" viewBox="0 0 24 24">
+    <rect x="3.5" y="3.5" width="17" height="17" rx="3.25"/>
+    <path d="M9.17 3.5v17M14.83 3.5v17M3.5 9.17h17M3.5 14.83h17"/>
+    <circle cx="6.33" cy="6.33" r="1.8" fill="currentColor" stroke="none"/>
+    <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+    <circle cx="17.67" cy="17.67" r="1.8" fill="currentColor" stroke="none"/>
+  </symbol>
+
+  <!-- Number Picker : une bulle de chat qui porte un numéro (#) -->
+  <symbol id="mark-picker" viewBox="0 0 24 24">
+    <path d="M6.5 3.5h11a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6l-4.5 3.5v-3.5h-.5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3Z"/>
+    <path d="M10.7 6.9 9.8 14.1M14.3 6.9l-.9 7.2M7.9 9h8.5M7.4 12h8.5"/>
+  </symbol>
+
+  <!-- Prediction Wheel : la roue à six secteurs et son pointeur posé sur le haut -->
+  <symbol id="mark-wheel" viewBox="0 0 24 24">
+    <circle cx="12" cy="13.2" r="7.8"/>
+    <circle cx="12" cy="13.2" r="1.9"/>
+    <path d="M4.2 13.2h5.9M13.9 13.2h5.9M12.95 14.85l2.95 5.1M11.05 11.55 8.1 6.45M11.05 14.85l-2.95 5.1M12.95 11.55l2.95-5.1"/>
+    <path d="M9.7 2.4h4.6L12 5.9Z" fill="currentColor"/>
+  </symbol>
+</svg>

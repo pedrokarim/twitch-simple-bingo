@@ -63,7 +63,7 @@ const WheelStage = {
           <div class="ws-wheel">
             <div class="ws-rim"></div>
             <canvas class="ws-disc"></canvas>
-            <div class="ws-hub"><span>🎡</span></div>
+            <div class="ws-hub"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-wheel"/></svg></div>
             <svg class="ws-pointer" viewBox="0 0 60 72" aria-hidden="true">
               <defs>
                 <linearGradient id="wsPointerGrad" x1="0" y1="0" x2="0" y2="1">

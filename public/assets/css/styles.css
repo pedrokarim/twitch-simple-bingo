@@ -2,7 +2,8 @@
    TWITCH SIMPLE BINGO - Styles principaux
    ============================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('/assets/css/fonts.css');
+@import url('/assets/css/identity.css');
 
 :root {
   /* Palette inspirée Twitch mais plus audacieuse */
@@ -11,9 +12,6 @@
   --bg-tertiary: #1f1f23;
   --bg-hover: #2f2f35;
   
-  --accent-primary: #9147ff;
-  --accent-secondary: #772ce8;
-  --accent-glow: rgba(145, 71, 255, 0.4);
   
   --success: #00f593;
   --success-glow: rgba(0, 245, 147, 0.3);
@@ -27,7 +25,6 @@
   --text-muted: #8f8f99;
   
   --border: rgba(255, 255, 255, 0.1);
-  --border-accent: rgba(145, 71, 255, 0.5);
   
   --radius-sm: 6px;
   --radius-md: 12px;
@@ -68,7 +65,7 @@ body::before {
   right: 0;
   bottom: 0;
   background: 
-    radial-gradient(ellipse at 20% 0%, rgba(145, 71, 255, 0.15) 0%, transparent 50%),
+    radial-gradient(ellipse at 20% 0%, rgba(var(--accent-rgb), 0.15) 0%, transparent 50%),
     radial-gradient(ellipse at 80% 100%, rgba(0, 245, 147, 0.08) 0%, transparent 50%);
   pointer-events: none;
   z-index: -1;
@@ -122,13 +119,19 @@ body::before {
 .logo-icon {
   width: 44px;
   height: 44px;
-  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  background: var(--accent-primary);
+  color: var(--accent-ink);
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
-  box-shadow: var(--shadow-glow);
+  flex-shrink: 0;
+}
+
+.logo-icon .mark {
+  width: 62%;
+  height: 62%;
+  stroke-width: 1.8;
 }
 
 .logo-text {
@@ -138,7 +141,7 @@ body::before {
 }
 
 .logo-text span {
-  color: var(--accent-primary);
+  color: var(--accent-text);
 }
 
 .nav {
@@ -176,6 +179,7 @@ body::before {
   height: 32px;
   border-radius: 50%;
   background: var(--accent-primary);
+  color: var(--accent-ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -240,7 +244,7 @@ iconify-icon {
 
 .btn-primary {
   background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
-  color: white;
+  color: var(--accent-ink);
   box-shadow: var(--shadow-sm), 0 0 20px var(--accent-glow);
 }
 
@@ -458,7 +462,7 @@ iconify-icon {
 }
 
 .bingo-cell.claimed {
-  background: linear-gradient(135deg, rgba(145, 71, 255, 0.3), rgba(145, 71, 255, 0.15));
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.3), rgba(var(--accent-rgb), 0.15));
   border-color: var(--accent-primary);
   color: var(--text-primary);
 }
@@ -547,7 +551,7 @@ iconify-icon {
 
 .stat-value.success { color: var(--success); }
 .stat-value.warning { color: var(--warning); }
-.stat-value.accent { color: var(--accent-primary); }
+.stat-value.accent { color: var(--accent-text); }
 
 /* ============================================
    HERO SECTION
@@ -611,6 +615,7 @@ iconify-icon {
   align-items: center;
   justify-content: center;
   background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  color: var(--accent-ink);
   border-radius: var(--radius-xl);
   font-variant-numeric: tabular-nums;
   font-size: 4rem;
@@ -712,6 +717,7 @@ iconify-icon {
   text-align: center;
   padding: 4px 8px;
   background: var(--accent-primary);
+  color: var(--accent-ink);
   border-radius: var(--radius-sm);
 }
 
@@ -1196,3 +1202,62 @@ iconify-icon {
   padding: 48px;
 }
 
+
+/* ============================================
+   PIED DE PAGE COMMUN (assets/js/site-footer.js)
+   ============================================ */
+
+site-footer {
+  display: block;
+  margin-top: auto;
+}
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  padding: 28px 24px 32px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.site-footer-inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 32px;
+}
+
+.site-footer-copy,
+.site-footer-links {
+  min-width: 0;
+}
+
+.site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+}
+
+.site-footer a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.site-footer a:hover,
+.site-footer a[aria-current="page"] {
+  color: var(--text-primary);
+}
+
+.site-footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-footer-note {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+}

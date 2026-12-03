@@ -34,12 +34,13 @@
 .module-tab:hover { color: var(--text-primary); background: var(--bg-hover); }
 
 .module-tab.active {
-  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
-  color: #fff;
-  box-shadow: 0 4px 16px var(--accent-glow);
+  background: var(--accent-primary);
+  color: var(--accent-ink);
 }
 
-.module-tab-icon { font-size: 1.05rem; line-height: 1; }
+/* Chaque icône garde la couleur de son module ; l'onglet ouvert la passe à l'encre */
+.module-tab-icon { width: 18px; height: 18px; color: var(--tab-mark, currentColor); }
+.module-tab.active .module-tab-icon { color: currentColor; }
 
 @media (max-width: 720px) {
   .module-tab-label { display: none; }
@@ -196,7 +197,7 @@
 }
 .badge.collecting { background: rgba(0, 245, 147, 0.15); color: var(--success); }
 .badge.locked { background: rgba(255, 184, 0, 0.15); color: var(--warning); }
-.badge.ended { background: rgba(145, 71, 255, 0.15); color: var(--accent-primary); }
+.badge.ended { background: rgba(var(--accent-rgb), 0.15); color: var(--accent-text); }
 .badge.neutral { background: var(--bg-tertiary); color: var(--text-secondary); }
 
 /* ============================================
@@ -254,7 +255,7 @@
   color: var(--text-muted);
   transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.select.open .select-arrow { transform: rotate(180deg); color: var(--accent-primary); }
+.select.open .select-arrow { transform: rotate(180deg); color: var(--accent-text); }
 
 .select-panel {
   position: absolute;
@@ -290,7 +291,7 @@
 
 .select-panel::-webkit-scrollbar { width: 6px; }
 .select-panel::-webkit-scrollbar-thumb {
-  background: rgba(145, 71, 255, 0.5);
+  background: rgba(var(--accent-rgb), 0.5);
   border-radius: 3px;
 }
 
@@ -315,7 +316,7 @@
 .select-option:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .select-option.selected {
-  background: rgba(145, 71, 255, 0.15);
+  background: rgba(var(--accent-rgb), 0.15);
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -323,7 +324,7 @@
 .select-option-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-option-icon { font-size: 1rem; line-height: 1; }
 
-.select-option-check { color: var(--accent-primary); font-weight: 700; opacity: 0; }
+.select-option-check { color: var(--accent-text); font-weight: 700; opacity: 0; }
 .select-option.selected .select-option-check { opacity: 1; }
 
 /* Titre d'un panneau ou d'un bloc de tableau de bord */

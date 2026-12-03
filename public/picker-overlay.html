@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-module="picker">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Number Picker – Overlay</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <link rel="icon" href="/assets/img/favicon-picker.svg" type="image/svg+xml">
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <link rel="stylesheet" href="/assets/css/picker-overlay.css">
 </head>
@@ -35,7 +35,7 @@
   <!-- Écran d'attente -->
   <div id="idle">
     <div class="idle-orb">
-      <span class="idle-emoji">🎯</span>
+      <span class="idle-emoji"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-picker"/></svg></span>
       <span class="idle-ring"></span>
       <span class="idle-ring delay"></span>
     </div>

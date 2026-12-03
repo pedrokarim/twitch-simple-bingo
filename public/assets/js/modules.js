@@ -4,24 +4,26 @@
  * Ajouter un module au site = ajouter une entrée ici, créer sa page HTML, et
  * déclarer le fichier dans DASHBOARD_MODULES côté serveur (src/server.js).
  * Le sélecteur de module et le fil d'ariane se construisent tout seuls.
+ * L'icône de chaque module est un symbole de assets/img/marks.svg, sa couleur
+ * un jeton --mod-<id> de assets/css/identity.css.
  */
 const SITE_MODULES = [
   {
     id: 'bingo',
     label: 'Bingo',
-    icon: '🎲',
+    mark: 'mark-bingo',
     description: 'Points de chaîne et tirage de cases'
   },
   {
     id: 'picker',
     label: 'Number Picker',
-    icon: '🎯',
+    mark: 'mark-picker',
     description: 'Prédictions et numéros dans le chat'
   },
   {
     id: 'wheel',
     label: 'Prediction Wheel',
-    icon: '🎡',
+    mark: 'mark-wheel',
     description: 'Tirage au sort parmi les parieurs gagnants'
   }
 ];
@@ -65,7 +67,7 @@ const ModuleNav = {
              class="module-tab ${m.id === currentId ? 'active' : ''}"
              ${m.id === currentId ? 'aria-current="page"' : ''}
              title="${m.description}">
-            <span class="module-tab-icon">${m.icon}</span>
+            <svg class="mark module-tab-icon" style="--tab-mark: var(--mod-${m.id}-text)" aria-hidden="true"><use href="/assets/img/marks.svg#${m.mark}"/></svg>
             <span class="module-tab-label">${m.label}</span>
           </a>
         `).join('')}
