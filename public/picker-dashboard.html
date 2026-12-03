@@ -852,7 +852,10 @@
         actions.push('<button class="btn btn-success" onclick="reopenSession()"><iconify-icon icon="solar:lock-unlocked-linear" aria-hidden="true"></iconify-icon>Rouvrir</button>');
       }
       if (s.status !== 'ended') {
-        actions.push('<button class="btn btn-primary" onclick="openWinnerModal()"><iconify-icon icon="solar:crown-linear" aria-hidden="true"></iconify-icon>Terminer et désigner le gagnant</button>');
+        // Sans numéro réservé, il n'y a personne à désigner : le bouton clôt simplement la collecte
+        actions.push(state.numbers.length > 0
+          ? '<button class="btn btn-primary" onclick="openWinnerModal()"><iconify-icon icon="solar:crown-linear" aria-hidden="true"></iconify-icon>Terminer et désigner le gagnant</button>'
+          : '<button class="btn btn-primary" onclick="openWinnerModal()"><iconify-icon icon="solar:check-circle-linear" aria-hidden="true"></iconify-icon>Terminer la collecte</button>');
         actions.push('<button class="btn btn-danger btn-sm" onclick="clearNumbers()"><iconify-icon icon="solar:trash-bin-trash-linear" aria-hidden="true"></iconify-icon>Vider les numéros</button>');
       }
 
@@ -1158,11 +1161,13 @@
     // MODALE DE DÉSIGNATION DU GAGNANT
     // ============================================
 
-    function openWinnerModal() {
+    async function openWinnerModal() {
       if (!state) return;
 
       if (state.numbers.length === 0) {
-        Dialog.warning('Aucun numéro n\'a été réservé : il n\'y a personne à désigner.');
+        if (await Dialog.confirm('Aucun numéro n’a été réservé. Clore la collecte sans gagnant&nbsp;?')) {
+          await confirmEnd(null);
+        }
         return;
       }
 
