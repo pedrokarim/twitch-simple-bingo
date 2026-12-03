@@ -90,8 +90,8 @@
     /* Issues de la prédiction */
     .outcome-row {
       position: relative;
-      display: flex; align-items: center; gap: 14px;
-      padding: 12px 14px; border-radius: var(--radius-md);
+      display: flex; align-items: center; gap: 8px 14px;
+      padding: 8px 12px; min-height: 48px; border-radius: var(--radius-md);
       background: var(--bg-tertiary); border: 1px solid var(--border);
       overflow: hidden;
     }
@@ -106,15 +106,38 @@
     .outcome-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--outcome-color); flex-shrink: 0; position: relative; }
     .outcome-title { font-weight: 700; flex: 1; min-width: 0; position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .outcome-meta { font-size: 0.8rem; color: var(--text-secondary); position: relative; white-space: nowrap; }
+    .outcome-row .btn { position: relative; flex-shrink: 0; }
+    /* Sur téléphone, les chiffres passent sous le titre au lieu de l'écraser */
+    @media (max-width: 600px) {
+      .outcome-row { flex-wrap: wrap; }
+      .outcome-title { flex-basis: calc(100% - 26px); }
+      .outcome-meta { flex: 1; min-width: 0; white-space: normal; }
+    }
 
-    .detail-grid {
+    /* Tirage : la roue à gauche, le bouton de lancement et ses réglages à droite.
+       En dessous de 760 px de large, tout passe sur une colonne, la roue d'abord. */
+    .draw-card { container-type: inline-size; padding: 20px; }
+    .draw-layout {
       display: grid;
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      gap: 16px;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 20px;
       align-items: start;
     }
-    .detail-grid > * { min-width: 0; }
-    @media (max-width: 1400px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
+    .draw-layout > * { min-width: 0; }
+    @container (max-width: 760px) { .draw-layout { grid-template-columns: minmax(0, 1fr); } }
+    .draw-controls .spin-button { margin-top: 0; }
+    .draw-winners { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+
+    /* Panneau replié par défaut : son titre sert de bouton */
+    details.panel > summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      cursor: pointer; list-style: none;
+    }
+    details.panel > summary::-webkit-details-marker { display: none; }
+    details.panel > summary .panel-title { margin: 0; }
+    details.panel > summary iconify-icon { color: var(--text-muted); transition: transform 0.18s ease; }
+    details.panel[open] > summary { margin-bottom: 12px; }
+    details.panel[open] > summary iconify-icon { transform: rotate(180deg); }
 
     .controls-grid {
       display: grid;
@@ -287,43 +310,25 @@
       </div>
 
       <div>
-        <div class="panel">
-          <div class="panel-title">Roue personnalisée</div>
-          <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
-            Fais tourner ta propre liste de noms, sans prédiction&nbsp;: tape-les,
-            colle-les, ou reprends les participants d'un Number Picker.
-          </p>
-          <form id="custom-form">
-            <input class="form-input" id="custom-title" maxlength="80" autocomplete="off"
-                   placeholder="Nom de la roue (facultatif)" style="margin-bottom: 8px;">
-            <div style="margin-bottom: 8px;">
-              <select id="custom-source" data-select>
-                <option value="">Liste vide, je mets les noms</option>
-              </select>
-            </div>
-            <button class="btn btn-primary" style="width: 100%;" type="submit" id="custom-create">Créer la roue</button>
-          </form>
-        </div>
-
-        <div class="panel">
+        <div class="panel" data-list-only>
           <div class="panel-title">Module</div>
           <div class="switch-row">
             <div>
-              <div class="switch-label">Prediction Wheel</div>
-              <div class="switch-hint">Archive chaque prédiction et ses parieurs</div>
+              <div class="switch-label">Enregistrer les prédictions</div>
+              <div class="switch-hint">Chaque prédiction de ta chaîne arrive ici avec ses parieurs</div>
             </div>
-            <div class="switch" id="switch-enabled" onclick="toggleEnabled()"></div>
+            <div class="switch" id="switch-enabled" onclick="toggleEnabled()" role="switch" aria-label="Enregistrer les prédictions"></div>
           </div>
           <div class="switch-row">
             <div>
               <div class="switch-label">Déclarations dans le chat</div>
               <div class="switch-hint" id="chat-hint">Les viewers tapent <code>!pari 1</code> pendant la prédiction</div>
             </div>
-            <div class="switch" id="switch-chat" onclick="toggleChatEntries()"></div>
+            <div class="switch" id="switch-chat" onclick="toggleChatEntries()" role="switch" aria-label="Déclarations dans le chat"></div>
           </div>
           <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
-            <div class="status-dot" id="eventsub-dot">EventSub&nbsp;: …</div>
-            <button class="btn btn-secondary btn-sm" onclick="reconnectEventSub()"><iconify-icon icon="solar:refresh-linear" aria-hidden="true"></iconify-icon> Relancer EventSub</button>
+            <div class="status-dot" id="eventsub-dot">Écoute de Twitch&nbsp;: …</div>
+            <button class="btn btn-secondary btn-sm" onclick="reconnectEventSub()"><iconify-icon icon="solar:refresh-linear" aria-hidden="true"></iconify-icon> Relancer l’écoute de Twitch</button>
           </div>
         </div>
 
@@ -334,28 +339,51 @@
             <input class="form-input" id="url-overlay" readonly>
             <button class="btn btn-secondary btn-sm" onclick="copyUrl('url-overlay')"><iconify-icon icon="solar:copy-linear" aria-hidden="true"></iconify-icon> Copier</button>
           </div>
-          <p class="text-muted" style="font-size: 0.76rem;">
-            Browser Source 1920×1080, fond transparent. La roue n'apparaît que
-            pendant un tirage. Ajoute <code>?preview</code> pour tester dans un navigateur,
-            <code>?mute</code> pour couper le son.
+          <p class="text-muted" style="font-size: 0.76rem; margin-bottom: 8px;">
+            Dans OBS, ajoute une source Navigateur de 1920&nbsp;×&nbsp;1080 avec cette adresse.
+            Le fond est transparent&nbsp;: la roue n’apparaît que pendant un tirage.
           </p>
+          <a class="btn btn-secondary btn-sm" id="overlay-preview" target="_blank" rel="noopener" style="width: 100%;">
+            <iconify-icon icon="solar:square-top-down-linear" aria-hidden="true"></iconify-icon> Voir l’overlay dans un onglet
+          </a>
         </div>
 
-        <div class="panel">
-          <div class="panel-title">Rattrapage</div>
+        <div class="panel" data-list-only>
+          <div class="panel-title">Roue personnalisée</div>
           <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
-            Récupère les 25 dernières prédictions de ta chaîne, y compris celles faites
-            quand le module était éteint.
+            Fais tourner ta propre liste de noms, sans prédiction&nbsp;: tape-les,
+            colle-les, ou reprends les participants d’un Number Picker.
+          </p>
+          <form id="custom-form">
+            <input class="form-input" id="custom-title" maxlength="80" autocomplete="off"
+                   placeholder="Nom de la roue (facultatif)" style="margin-bottom: 8px;">
+            <div style="margin-bottom: 8px;">
+              <select id="custom-source" data-select>
+                <option value="">Liste vide, je mets les noms</option>
+              </select>
+            </div>
+            <button class="btn btn-secondary" style="width: 100%;" type="submit" id="custom-create">Créer la roue</button>
+          </form>
+        </div>
+
+        <div class="panel" data-list-only>
+          <div class="panel-title">Anciennes prédictions</div>
+          <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
+            Récupère les 25 dernières prédictions de ta chaîne, y compris celles
+            lancées quand le module était éteint.
           </p>
           <button class="btn btn-secondary" style="width: 100%;" id="import-button" onclick="importPredictions()">
             <iconify-icon icon="solar:download-minimalistic-linear" aria-hidden="true"></iconify-icon> Importer depuis Twitch
           </button>
         </div>
 
-        <div class="panel">
-          <div class="panel-title">Simulation</div>
+        <details class="panel" data-list-only>
+          <summary>
+            <span class="panel-title">Prédiction de test</span>
+            <iconify-icon icon="solar:alt-arrow-down-linear" aria-hidden="true"></iconify-icon>
+          </summary>
           <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 10px;">
-            Crée une prédiction terminée avec de faux parieurs gagnants.
+            Crée une prédiction terminée avec de faux parieurs gagnants, pour essayer la roue hors live.
           </p>
           <div style="margin-bottom: 8px;">
             <select id="sim-count" data-select>
@@ -366,7 +394,7 @@
             </select>
           </div>
           <button class="btn btn-secondary" style="width: 100%;" onclick="simulate()">Créer une prédiction de test</button>
-        </div>
+        </details>
       </div>
     </div>
     <site-footer></site-footer>
@@ -613,8 +641,9 @@
         alerts.push(`
           <div class="alert danger">
             <div style="flex: 1;">
-              <div class="alert-title">Certains abonnements EventSub ont échoué</div>
+              <div class="alert-title">Twitch a refusé une partie de l’écoute</div>
               <div class="alert-body">
+                <div style="margin-bottom: 6px;">Relance l’écoute dans le panneau Module. Si l’erreur revient, reconnecte ton compte Twitch.</div>
                 ${failed.map(([type, message]) =>
                   `<div><code>${escapeHtml(type)}</code> – ${escapeHtml(message)}</div>`
                 ).join('')}
@@ -636,20 +665,24 @@
         `Les viewers tapent <code>${escapeHtml(status.chatCommand)} 1</code> pendant la prédiction`;
 
       const dot = document.getElementById('eventsub-dot');
+      // « EventSub » ne parle pas aux streamers : le point dit ce que fait la connexion
+      dot.title = '';
       if (!status.enabled) {
         dot.className = 'status-dot';
-        dot.textContent = 'EventSub\u00a0: module désactivé';
+        dot.textContent = 'Écoute de Twitch\u00a0: module éteint';
       } else if (status.eventsub.connected && Object.keys(status.eventsub.failed).length === 0) {
         dot.className = 'status-dot ok';
-        dot.textContent = `EventSub\u00a0: ${status.eventsub.ok.length} abonnements actifs`;
+        dot.textContent = 'Écoute de Twitch\u00a0: active';
+        dot.title = `${status.eventsub.ok.length} abonnements EventSub actifs`;
       } else {
         dot.className = 'status-dot ko';
-        dot.textContent = status.eventsub.connected ? 'EventSub\u00a0: partiellement actif' : 'EventSub\u00a0: déconnecté';
+        dot.textContent = status.eventsub.connected ? 'Écoute de Twitch\u00a0: incomplète' : 'Écoute de Twitch\u00a0: coupée';
       }
 
       const overlayUrl = document.getElementById('url-overlay');
       overlayUrl.value = `${status.baseUrl}/wheel/overlay/${status.twitchLogin}`;
       overlayUrl.title = overlayUrl.value;
+      document.getElementById('overlay-preview').href = `${overlayUrl.value}?preview`;
       renderStagedZone();
     }
 
@@ -678,7 +711,9 @@
 
     function render() {
       const id = UrlState.getInt('prediction', 0);
-      document.getElementById('list-toolbar').classList.toggle('hidden', !!id);
+      // Pendant un tirage, seul le panneau de l'overlay sert : les autres attendent le retour à la liste
+      document.querySelectorAll('[data-list-only]').forEach(panel => panel.classList.toggle('hidden', !!id));
+      if (id) document.getElementById('list-toolbar').classList.add('hidden');
 
       if (id) {
         if (!detail || detail.prediction.id !== id) {
@@ -706,19 +741,24 @@
     function renderList() {
       const zone = document.getElementById('main-zone');
 
+      document.getElementById('list-toolbar').classList.toggle('hidden', predictions.length === 0);
+
       if (predictions.length === 0) {
+        // Module éteint : la première chose à faire est de l'allumer, d'où le bouton principal
+        const off = !status.enabled;
         zone.innerHTML = `
           <div class="card empty-state">
             <div class="empty-icon"><svg class="mark" aria-hidden="true"><use href="/assets/img/marks.svg#mark-wheel"/></svg></div>
             <h2 style="margin-bottom: 8px;">Aucune prédiction pour le moment</h2>
             <p class="text-muted mb-6" style="max-width: 520px; margin-left: auto; margin-right: auto;">
-              ${status.enabled
-                ? 'Lance une prédiction sur Twitch : elle apparaîtra ici avec ses parieurs dès qu\'elle démarre. Tu peux aussi importer les précédentes.'
-                : 'Active le module dans le panneau de droite pour archiver tes prochaines prédictions.'}
+              ${off
+                ? 'Active le module&nbsp;: chaque prédiction lancée sur ta chaîne arrivera ici avec ses parieurs, prête pour le tirage.'
+                : 'Lance une prédiction sur Twitch&nbsp;: elle arrivera ici avec ses parieurs dès qu’elle démarre.'}
             </p>
             <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-              <button class="btn btn-primary" onclick="importPredictions()"><iconify-icon icon="solar:download-minimalistic-linear" aria-hidden="true"></iconify-icon> Importer depuis Twitch</button>
-              <button class="btn btn-secondary" onclick="simulate()">Créer une prédiction de test</button>
+              ${off ? '<button class="btn btn-primary" onclick="toggleEnabled()"><iconify-icon icon="solar:power-linear" aria-hidden="true"></iconify-icon> Activer le module</button>' : ''}
+              <button class="btn ${off ? 'btn-secondary' : 'btn-primary'}" onclick="importPredictions()"><iconify-icon icon="solar:download-minimalistic-linear" aria-hidden="true"></iconify-icon> Importer mes anciennes prédictions</button>
+              <button class="btn btn-secondary" onclick="simulate()">Essayer avec une prédiction de test</button>
             </div>
           </div>
         `;
@@ -757,6 +797,7 @@
                     <th>Parieurs</th>
                     <th>Gagnants tirés</th>
                     <th>Statut</th>
+                    <th aria-hidden="true"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -785,6 +826,7 @@
                       <td>${isCustomWheel(p)
                         ? '<span class="badge neutral">Roue perso</span>'
                         : (STATUS_BADGES[p.status] || escapeHtml(p.status))}</td>
+                      <td class="row-chevron"><iconify-icon icon="solar:alt-arrow-right-linear" aria-hidden="true"></iconify-icon></td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -885,7 +927,7 @@
       const drafts = captureDrafts();
 
       zone.innerHTML = `
-        <button class="btn btn-secondary btn-sm mb-4" id="back-to-list">Retour aux prédictions</button>
+        <button class="btn btn-secondary btn-sm mb-4" id="back-to-list"><iconify-icon icon="solar:alt-arrow-left-linear" aria-hidden="true"></iconify-icon> Toutes les prédictions</button>
 
         <div class="card mb-4 ${custom ? 'card-solo-header' : ''}">
           <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
@@ -898,35 +940,49 @@
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
               ${custom ? '' : (STATUS_BADGES[p.status] || '')}
-              <button class="btn btn-danger btn-sm" onclick="deletePrediction()" title="Supprimer de l'historique"><iconify-icon icon="solar:trash-bin-trash-linear" aria-hidden="true"></iconify-icon> Supprimer</button>
+              <button class="btn btn-quiet-danger btn-sm" onclick="deletePrediction()" title="Supprimer de l’historique"><iconify-icon icon="solar:trash-bin-trash-linear" aria-hidden="true"></iconify-icon> Supprimer</button>
             </div>
           </div>
 
-          <div style="margin-top: 16px;" ${custom ? 'hidden' : ''}>
+          <div ${custom ? 'hidden' : ''}>
             ${d.outcomes.map(o => `
               <div class="outcome-row ${o.isWinner ? 'winner' : ''}" style="--outcome-color: ${outcomeColor(o.color)}">
                 <div class="outcome-bar" style="width: ${Math.round((o.users / maxUsers) * 100)}%"></div>
                 <span class="outcome-dot"></span>
-                <span class="outcome-title">${escapeHtml(o.title)}</span>
+                <span class="outcome-title" title="${escapeHtml(o.title)}">${escapeHtml(o.title)}</span>
                 ${o.isWinner ? '<span class="tag outcome-won">gagnante</span>' : ''}
                 <span class="outcome-meta">
                   ${plural(o.users, 'votant')} – ${formatNumber(o.channelPoints)} pts – ${formatNumber(o.knownParticipants)} connus
                 </span>
                 ${!o.isWinner && p.status !== 'active'
-                  ? `<button class="btn btn-secondary btn-sm" style="position: relative;" data-set-winner="${escapeHtml(o.id)}">Définir gagnante</button>`
+                  ? `<button class="btn btn-secondary btn-sm" data-set-winner="${escapeHtml(o.id)}">Définir gagnante</button>`
                   : ''}
               </div>
             `).join('')}
           </div>
         </div>
 
-        <div class="detail-grid">
-          <div>
-            <div class="card mb-4" style="padding: 20px;">
-              <div class="panel-title">Tirage</div>
-              <div class="stage-box mb-4" id="stage-slot"></div>
+        <div class="card mb-4 draw-card">
+          <div class="draw-layout">
+            <div class="stage-box" id="stage-slot"></div>
 
-              <div class="controls-grid">
+            <div class="draw-controls">
+              <button class="spin-button" id="spin-button" ${blocker ? 'disabled' : ''}>
+                ${blocker || `<iconify-icon icon="solar:play-linear" aria-hidden="true"></iconify-icon> Lancer la roue${p.winnersTarget > 1 ? ` – gagnant ${nextOrder}/${p.winnersTarget}` : ''}`}
+              </button>
+
+              <div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap;">
+                <button class="btn btn-secondary btn-sm" style="flex: 1;" id="stage-toggle">
+                  ${d.staged
+                    ? '<iconify-icon icon="solar:eye-closed-linear" aria-hidden="true"></iconify-icon> Masquer de l’overlay'
+                    : '<iconify-icon icon="solar:eye-linear" aria-hidden="true"></iconify-icon> Afficher sur l’overlay'}
+                </button>
+                <button class="btn btn-secondary btn-sm" id="sound-toggle" title="Son de l’aperçu">${soundToggleLabel(soundOn)}</button>
+              </div>
+
+              ${custom ? '' : renderDrawWarning(d)}
+
+              <div class="controls-grid" style="margin-top: 16px;">
                 <div>
                   <label class="form-label">Gagnants</label>
                   <div class="stepper">
@@ -949,76 +1005,61 @@
                 <div class="switch-row" style="margin-top: 6px;">
                   <div>
                     <div class="switch-label">Parieurs vérifiés uniquement</div>
-                    <div class="switch-hint">Ignore ceux qui se sont seulement déclarés dans le chat</div>
+                    <div class="switch-hint">Ne garde que les parieurs transmis par Twitch, pas ceux qui se sont seulement déclarés dans le chat</div>
                   </div>
-                  <div class="switch ${p.verifiedOnly ? 'on' : ''}" id="switch-verified"></div>
+                  <div class="switch ${p.verifiedOnly ? 'on' : ''}" id="switch-verified" role="switch" aria-label="Parieurs vérifiés uniquement"></div>
                 </div>
-
-                ${renderDrawWarning(d)}
               `}
 
-              <button class="spin-button" id="spin-button" ${blocker ? 'disabled' : ''}>
-                ${blocker || `<iconify-icon icon="solar:play-linear" aria-hidden="true"></iconify-icon> Lancer la roue${p.winnersTarget > 1 ? ` – gagnant ${nextOrder}/${p.winnersTarget}` : ''}`}
-              </button>
-
-              <div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap;">
-                <button class="btn btn-secondary btn-sm" style="flex: 1;" id="stage-toggle">
-                  ${d.staged
-                    ? '<iconify-icon icon="solar:eye-closed-linear" aria-hidden="true"></iconify-icon> Masquer de l\'overlay'
-                    : '<iconify-icon icon="solar:eye-linear" aria-hidden="true"></iconify-icon> Afficher sur l\'overlay'}
-                </button>
-                <button class="btn btn-secondary btn-sm" id="sound-toggle" title="Son de l'aperçu">${soundToggleLabel(soundOn)}</button>
+              <div class="draw-winners">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
+                  <div class="panel-title" style="margin: 0;">Gagnants (${wonDraws.length}/${p.winnersTarget})</div>
+                  ${d.draws.length > 0
+                    ? '<button class="btn btn-secondary btn-sm" onclick="resetDraws()">Effacer les tirages</button>'
+                    : ''}
+                </div>
+                ${d.draws.length === 0
+                  ? '<p class="text-muted" style="font-size: 0.88rem;">Aucun tirage pour l’instant.</p>'
+                  : d.draws.map(dr => `
+                    <div class="draw-row ${dr.status}">
+                      <span class="draw-order">${dr.status === 'won' ? dr.order : '✕'}</span>
+                      <span class="draw-name" title="${escapeHtml(dr.name)}">${escapeHtml(dr.name)}</span>
+                      <span class="draw-meta">
+                        ${dr.status === 'won' ? '' : 'absent – '}parmi ${formatNumber(dr.poolSize)}
+                      </span>
+                      ${dr.status === 'won'
+                        ? `<button class="btn btn-secondary btn-sm" data-reroll="${dr.id}" data-name="${escapeHtml(dr.name)}" title="Le gagnant ne répond pas : il sort du tirage">Absent</button>`
+                        : ''}
+                    </div>
+                  `).join('')}
               </div>
-            </div>
-
-            <div class="card" style="padding: 20px;">
-              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                <div class="panel-title" style="margin: 0;">Gagnants (${wonDraws.length}/${p.winnersTarget})</div>
-                ${d.draws.length > 0
-                  ? '<button class="btn btn-secondary btn-sm" onclick="resetDraws()">Effacer les tirages</button>'
-                  : ''}
-              </div>
-              ${d.draws.length === 0
-                ? '<p class="text-muted" style="font-size: 0.88rem;">Aucun tirage pour l\'instant.</p>'
-                : d.draws.map(dr => `
-                  <div class="draw-row ${dr.status}">
-                    <span class="draw-order">${dr.status === 'won' ? dr.order : '✕'}</span>
-                    <span class="draw-name">${escapeHtml(dr.name)}</span>
-                    <span class="draw-meta">
-                      ${dr.status === 'won' ? '' : 'absent – '}parmi ${formatNumber(dr.poolSize)}
-                    </span>
-                    ${dr.status === 'won'
-                      ? `<button class="btn btn-secondary btn-sm" data-reroll="${dr.id}" data-name="${escapeHtml(dr.name)}" title="Le gagnant ne répond pas : il sort du tirage">Absent</button>`
-                      : ''}
-                  </div>
-                `).join('')}
             </div>
           </div>
+        </div>
 
-          <div class="card" style="padding: 20px;">
-            ${custom ? renderNameTools(d) : `
-              <div class="panel-title">Parieurs</div>
-              ${renderCoverage(d)}
+        <div class="card" style="padding: 20px;">
+          ${custom ? renderNameTools(d) : `
+            <div class="panel-title">Parieurs</div>
+            ${renderCoverage(d)}
 
-              <div class="segmented mb-4" id="participant-filter">
-                <button data-filter="winning" class="${participantFilter === 'winning' ? 'active' : ''}">Issue gagnante</button>
-                <button data-filter="all" class="${participantFilter === 'all' ? 'active' : ''}">Tous</button>
-              </div>
-            `}
-
-            <div class="table-search mb-4">
-              <input class="form-input" id="participant-search" placeholder="${custom ? 'Filtrer par nom…' : 'Filtrer par pseudo…'}" value="${escapeHtml(participantQuery)}">
+            <div class="segmented mb-4" id="participant-filter">
+              <button data-filter="winning" class="${participantFilter === 'winning' ? 'active' : ''}">Issue gagnante</button>
+              <button data-filter="all" class="${participantFilter === 'all' ? 'active' : ''}">Tous</button>
             </div>
+          `}
 
-            <div class="participants-list" id="participants-list"></div>
-
-            <form id="manual-form" style="display: flex; gap: 8px; margin-top: 14px;">
-              <input class="form-input" id="manual-name" style="min-width: 0;" autocomplete="off"
-                     ${custom ? 'maxlength="40"' : ''}
-                     placeholder="${custom ? 'Ajouter un nom' : 'Ajouter un pseudo à la main'}">
-              <button class="btn btn-secondary" type="submit">Ajouter</button>
-            </form>
+          <div class="table-search mb-4">
+            <input class="form-input" id="participant-search" placeholder="${custom ? 'Filtrer par nom…' : 'Filtrer par pseudo…'}" value="${escapeHtml(participantQuery)}">
           </div>
+
+          <div class="participants-list" id="participants-list"></div>
+
+          <form id="manual-form" style="display: flex; gap: 8px; margin-top: 14px;">
+            <input class="form-input" id="manual-name" style="min-width: 0;" autocomplete="off"
+                   ${custom ? 'maxlength="40"' : ''}
+                   placeholder="${custom ? 'Ajouter un nom' : 'Ajouter un pseudo à la main'}">
+            <button class="btn btn-secondary" type="submit">Ajouter</button>
+          </form>
         </div>
       `;
 
@@ -1595,6 +1636,7 @@
         });
         toast(result.enabled ? 'Module activé' : 'Module désactivé', result.enabled ? 'success' : 'info');
         await loadStatus();
+        if (!UrlState.getInt('prediction', 0)) renderList();
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1617,7 +1659,7 @@
     async function reconnectEventSub() {
       try {
         await api('/api/wheel/admin/reconnect', { method: 'POST' });
-        toast('Abonnements EventSub relancés', 'success');
+        toast('Écoute de Twitch relancée', 'success');
         // Twitch met un instant à confirmer les subscriptions
         setTimeout(() => loadStatus().catch(console.error), 1200);
       } catch (err) {

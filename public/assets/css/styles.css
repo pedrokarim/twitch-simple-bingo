@@ -285,6 +285,18 @@ iconify-icon {
   box-shadow: var(--shadow-md), 0 0 20px var(--danger-glow);
 }
 
+/* Action destructive secondaire : fond neutre, texte rouge, pour ne pas voler la vedette à l'action principale */
+.btn-quiet-danger {
+  background: var(--bg-tertiary);
+  color: var(--danger);
+  border: 1px solid var(--border);
+}
+
+.btn-quiet-danger:hover:not(:disabled) {
+  background: rgba(255, 71, 71, 0.12);
+  border-color: var(--danger);
+}
+
 .btn-warning {
   background: linear-gradient(135deg, var(--warning), #e6a600);
   color: var(--bg-primary);
