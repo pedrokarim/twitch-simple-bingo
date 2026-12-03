@@ -84,7 +84,8 @@
     .projects-list li { border-bottom: 1px solid var(--border); min-width: 0; }
     .project-link {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+      align-items: baseline;
       gap: 2px 16px;
       padding: 14px 10px;
       border-radius: var(--radius-sm);
@@ -93,9 +94,11 @@
       transition: background-color 150ms ease;
     }
     .project-link:hover { background: var(--bg-secondary); }
+    /* Le logo de chaque projet, tel que son site le publie */
+    .project-logo { grid-row: 1 / span 2; align-self: start; width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
     .project-name { font-weight: 700; color: var(--text-primary); }
     .project-host { color: var(--text-muted); font-size: 0.85rem; text-align: right; overflow-wrap: anywhere; }
-    .project-desc { grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5; }
+    .project-desc { grid-column: 2 / -1; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5; }
     @media (max-width: 720px) {
       .projects-list { grid-template-columns: minmax(0, 1fr); }
     }
@@ -259,6 +262,7 @@
         <ul class="projects-list">
           <li>
             <a class="project-link" href="https://ascencia.re" target="_blank" rel="noopener noreferrer">
+              <img class="project-logo" src="/assets/img/projects/ascencia.png" alt="" width="40" height="40" loading="lazy">
               <span class="project-name">Ascencia</span>
               <span class="project-host">ascencia.re</span>
               <span class="project-desc">Le bot Discord d'Ascencia : modération, niveaux, tickets, musique, concours et un jeu de cartes.</span>
@@ -266,6 +270,7 @@
           </li>
           <li>
             <a class="project-link" href="https://just-tools.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <img class="project-logo" src="/assets/img/projects/just-tools.png" alt="" width="40" height="40" loading="lazy">
               <span class="project-name">Just Tools</span>
               <span class="project-host">just-tools.ascencia.re</span>
               <span class="project-desc">Douze outils en ligne pour développeurs, sans publicité ni pistage.</span>
@@ -273,6 +278,7 @@
           </li>
           <li>
             <a class="project-link" href="https://mcinfo.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <img class="project-logo" src="/assets/img/projects/mcinfo.png" alt="" width="40" height="40" loading="lazy">
               <span class="project-name">mcinfo</span>
               <span class="project-host">mcinfo.ascencia.re</span>
               <span class="project-desc">Statut, joueurs et skins d'un serveur Minecraft, interrogé directement par son protocole.</span>
@@ -280,6 +286,7 @@
           </li>
           <li>
             <a class="project-link" href="https://dna.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <img class="project-logo" src="/assets/img/projects/dna.png" alt="" width="40" height="40" loading="lazy">
               <span class="project-name">DNA Interactive</span>
               <span class="project-host">dna.ascencia.re</span>
               <span class="project-desc">Cartes interactives et builds de la communauté pour Duet Night Abyss.</span>
@@ -287,6 +294,7 @@
           </li>
           <li>
             <a class="project-link" href="https://cma.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <img class="project-logo" src="/assets/img/projects/cardmyanime.png" alt="" width="40" height="40" loading="lazy">
               <span class="project-name">CardMyAnime</span>
               <span class="project-host">cma.ascencia.re</span>
               <span class="project-desc">Cartes de profil anime à partir d'AniList, MyAnimeList ou Nautiljon.</span>
@@ -294,6 +302,7 @@
           </li>
           <li>
             <a class="project-link" href="https://sanguine.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <img class="project-logo" src="/assets/img/projects/sanguine.svg" alt="" width="40" height="40" loading="lazy">
               <span class="project-name">Sanguine</span>
               <span class="project-host">sanguine.ascencia.re</span>
               <span class="project-desc">Un survivor-like à jouer dans le navigateur : trente minutes à tenir.</span>
@@ -301,6 +310,7 @@
           </li>
           <li>
             <a class="project-link" href="https://watchme.ascencia.re" target="_blank" rel="noopener noreferrer">
+              <img class="project-logo" src="/assets/img/projects/watchme.svg" alt="" width="40" height="40" loading="lazy">
               <span class="project-name">WatchMe</span>
               <span class="project-host">watchme.ascencia.re</span>
               <span class="project-desc">Suivre ses films et séries, les noter et en parler avec la communauté.</span>
